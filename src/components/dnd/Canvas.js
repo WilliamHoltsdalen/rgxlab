@@ -181,8 +181,12 @@ export default function Canvas({ blocks, setBlocks, onAddBlocks, onClear }) {
           element: node,
           getData: ({ input, element }) => {
             const data = { type: "chip", index };
-            if (!element) return data;
-            return attachClosestEdge({ element, input, data });
+            try {
+              if (!element) return data;
+              return attachClosestEdge({ element, input, data });
+            } catch {
+              return data;
+            }
           },
           // No onDrop here; handled centrally in monitor to avoid double-processing
         })
