@@ -9,6 +9,7 @@ import { Presets } from "@/lib/regex/presets";
 import { buildRegex } from "@/lib/regex/builder";
 import { parseRegexToBlocks } from "@/lib/regex/parser";
 import { DndContext, useSensor, useSensors, PointerSensor, KeyboardSensor, DragOverlay } from "@dnd-kit/core";
+import { snapCenterToCursor } from "@dnd-kit/modifiers";
 import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 
 const LANGUAGES = [
@@ -110,7 +111,10 @@ export default function RegexBuilderApp() {
 
   const onLoadPreset = useCallback((name) => {
     const factory = Presets[name];
-    if (factory) setBlocks(factory());
+    if (factory) {
+      markBuilderOrigin();
+      setBlocks(factory());
+    }
   }, []);
 
   // dnd-kit sensors
@@ -229,7 +233,16 @@ export default function RegexBuilderApp() {
         </div>
       </header>
 
-      <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={(e) => { handleDragEnd(e); setActiveDrag(null); }} onDragCancel={handleDragCancel}>
+      <DndContext
+        sensors={sensors}
+        onDragStart={handleDragStart}
+        onDragEnd={(e) => { handleDragEnd(e); setActiveDrag(null); }}
+        onDragCancel={handleDragCancel}
+        modifiers={[(args) => {
+          const type = args.active?.data?.current?.type;
+          return type === "palette-item" ? snapCenterToCursor(args) : args.transform;
+        }]}
+      >
         <div className="grid grid-cols-1 md:grid-cols-[300px_1fr] gap-6 items-start">
           <Palette onLoadPreset={onLoadPreset} />
           <Canvas blocks={blocks} setBlocks={(updater) => { markBuilderOrigin(); setBlocks(updater); }} onAddBlocks={(b) => { markBuilderOrigin(); onAddBlocks(b); }} onClear={() => { markBuilderOrigin(); onClear(); }} />

@@ -16,13 +16,14 @@ function flash(el) {
   el.classList.add("flash-once");
 }
 
-function BlockChip({ block, onRemove }) {
+function BlockChip({ block }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: block.id, data: { type: "canvas-item" } });
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
     opacity: isDragging ? 0.6 : 1,
     zIndex: isDragging ? 10 : "auto",
+    cursor: isDragging ? "grabbing" : "grab",
   };
   const color = useMemo(() => {
     switch (block.kind) {
@@ -45,16 +46,6 @@ function BlockChip({ block, onRemove }) {
       data-id={block.id}
     >
       {block.kind}
-      <button
-        type="button"
-        aria-label="Remove"
-        className="absolute -top-1 -right-1 opacity-0 group-hover:opacity-100 transition bg-black/60 text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px]"
-        onPointerDown={(e) => { e.stopPropagation(); }}
-        onMouseDown={(e) => { e.stopPropagation(); }}
-        onClick={(e) => { e.stopPropagation(); onRemove(block.id); }}
-      >
-        ×
-      </button>
     </span>
   );
 }
@@ -105,7 +96,7 @@ export default function Canvas({ blocks, setBlocks, onAddBlocks, onClear }) {
           ) : (
             blocks.map((b) => (
               <Fragment key={b.id}>
-                <BlockChip block={b} onRemove={(id) => setBlocks((prev) => prev.filter((x) => x.id !== id))} />
+                <BlockChip block={b} />
               </Fragment>
             ))
           )}

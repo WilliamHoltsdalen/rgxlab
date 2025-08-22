@@ -6,19 +6,13 @@ import { Blocks as B, Q } from "./blocks";
 export const Presets = {
   email() {
     return [
-      B.start(),
-      B.group([
-        B.word(),
-        B.literal("."),
-        B.word(),
-      ]),
+      B.word(),
       B.literal("@"),
       B.group([
         B.word(),
         B.literal("."),
         B.word(),
       ]),
-      B.end(),
     ];
   },
   phoneSimple() {
