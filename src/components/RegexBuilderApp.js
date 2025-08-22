@@ -191,6 +191,33 @@ export default function RegexBuilderApp() {
     return mapList(tree);
   }
 
+  // ----- Safety helpers: prevent dropping a group inside itself or its descendants -----
+  function findBlockById(list, id) {
+    for (const b of list) {
+      if (b.id === id) return b;
+      if (b.kind === "group") {
+        const found = findBlockById(b.children || [], id);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+
+  function groupContainsGroup(rootBlocks, ancestorGroupId, candidateGroupId) {
+    const ancestor = findBlockById(rootBlocks, ancestorGroupId);
+    if (!ancestor || ancestor.kind !== "group") return false;
+    function walk(children) {
+      for (const c of children || []) {
+        if (c.kind === "group") {
+          if (c.id === candidateGroupId) return true;
+          if (walk(c.children || [])) return true;
+        }
+      }
+      return false;
+    }
+    return walk(ancestor.children || []);
+  }
+
   function removeFromContainer(tree, containerId, id) {
     const children = getContainerChildren(tree, containerId);
     const idx = children.findIndex((x) => x.id === id);
@@ -248,6 +275,19 @@ export default function RegexBuilderApp() {
     // Reordering/moving existing canvas item
     if (activeData?.type === "canvas-item") {
       const sourceContainer = activeData.containerId || "root";
+      // Guard: don't allow dropping a group into itself or one of its descendants
+      if (typeof targetContainer === "string" && targetContainer.startsWith("group:")) {
+        const targetGroupId = targetContainer.slice("group:".length);
+        if (active.id === targetGroupId) {
+          return; // cannot drop a group into itself
+        }
+        const activeBlock = findBlockById(blocks, active.id);
+        if (activeBlock && activeBlock.kind === "group") {
+          if (groupContainsGroup(blocks, activeBlock.id, targetGroupId)) {
+            return; // cannot drop a group inside its own descendant
+          }
+        }
+      }
       if (sourceContainer === targetContainer) {
         const list = getContainerChildren(blocks, sourceContainer);
         const oldIndex = list.findIndex((x) => x.id === active.id);
