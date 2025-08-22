@@ -6,7 +6,7 @@ import { Presets } from "@/lib/regex/presets";
 import { Blocks as B, Q } from "@/lib/regex/blocks";
 
 const PALETTE_ITEMS = [
-  { id: "literal", label: "Literal", data: () => [B.literal("abc")] },
+  { id: "literal", label: "Literal", data: () => [B.literal("")] },
   { id: "digit", label: "Digit \\d", data: () => [B.digit()] },
   { id: "word", label: "Word \\w", data: () => [B.word()] },
   { id: "space", label: "Space \\s", data: () => [B.whitespace()] },

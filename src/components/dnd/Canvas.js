@@ -16,8 +16,8 @@ function flash(el) {
   el.classList.add("flash-once");
 }
 
-function BlockChip({ block }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: block.id, data: { type: "canvas-item" } });
+function LeafChip({ block, containerId, setBlocks }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: block.id, data: { type: "canvas-item", containerId } });
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -36,6 +36,12 @@ function BlockChip({ block }) {
       default: return "#ECEFF1";
     }
   }, [block.kind]);
+  const inputWidth = useMemo(() => {
+    const len = (block.value || "").length;
+    const approx = (len * 8) + 14; // ~8px per char + padding
+    const clamped = Math.max(40, Math.min(80, approx));
+    return clamped;
+  }, [block.value]);
   return (
     <span
       ref={setNodeRef}
@@ -44,9 +50,92 @@ function BlockChip({ block }) {
       className="canvas-chip relative group rounded-md px-3 py-2 pr-7 text-sm border border-black/10 dark:border-white/10 text-slate-800 shadow-sm hover:shadow transition-transform duration-150 will-change-transform select-none"
       style={{ backgroundColor: color, ...style }}
       data-id={block.id}
+      data-container-id={containerId}
     >
-      {block.kind}
+      {block.kind === "literal" ? (
+        <>
+          <div className="opacity-70 text-[10px] leading-none mb-1">literal</div>
+          <input
+            aria-label="literal value"
+            className="inline-block align-middle rounded-sm border border-black/20 dark:border-white/20 bg-white text-slate-900 px-1 py-0.5 text-xs"
+            value={block.value || ""}
+            placeholder="text"
+            onPointerDown={(e) => { e.stopPropagation(); }}
+            onMouseDown={(e) => { e.stopPropagation(); }}
+            onClick={(e) => { e.stopPropagation(); }}
+            style={{ width: `${inputWidth}px`, minWidth: "40px", maxWidth: "80px" }}
+            onChange={(e) => {
+            const nextVal = e.target.value;
+            // Update this literal block's value immutably in the tree
+            function updateValue(list) {
+              return (list || []).map((b) => {
+                if (b.id === block.id && b.kind === "literal") {
+                  return { ...b, value: nextVal };
+                }
+                if (b.kind === "group") {
+                  return { ...b, children: updateValue(b.children || []) };
+                }
+                return b;
+              });
+            }
+            if (typeof setBlocks === "function") {
+              setBlocks((prev) => updateValue(prev));
+            }
+            }}
+          />
+        </>
+      ) : (
+        block.kind
+      )}
     </span>
+  );
+}
+
+function GroupChip({ block, parentContainerId, setBlocks }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: block.id, data: { type: "canvas-item", containerId: parentContainerId } });
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.6 : 1,
+    zIndex: isDragging ? 10 : "auto",
+    cursor: isDragging ? "grabbing" : "grab",
+  };
+  const color = "#E0F7FA";
+  const innerContainerId = `group-container:${block.id}`;
+  const { setNodeRef: setInnerRef, isOver: isOverInner } = useDroppable({ id: innerContainerId });
+  const children = Array.isArray(block.children) ? block.children : [];
+  return (
+    <div
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      className="relative rounded-md px-3 py-2 text-sm border border-black/10 dark:border-white/10 text-slate-800 shadow-sm hover:shadow transition-transform duration-150 will-change-transform select-none"
+      style={{ backgroundColor: color, ...style }}
+      data-id={block.id}
+      data-container-id={parentContainerId}
+    >
+      <div className="opacity-70 text-xs mb-1">group</div>
+      <SortableContext items={children.map((c) => c.id)} strategy={horizontalListSortingStrategy}>
+        <div
+          ref={setInnerRef}
+          className={`min-h-[36px] rounded-md px-2 py-1 border ${isOverInner ? "border-blue-400" : "border-black/10 dark:border-white/15"} bg-white/40 dark:bg-white/5 flex flex-wrap gap-2`}
+        >
+          {children.length === 0 ? (
+            <span className="text-xs opacity-50">Drop into group…</span>
+          ) : (
+            children.map((child) => (
+              <Fragment key={child.id}>
+                {child.kind === "group" ? (
+                  <GroupChip block={child} parentContainerId={`group:${block.id}`} setBlocks={setBlocks} />
+                ) : (
+                  <LeafChip block={child} containerId={`group:${block.id}`} setBlocks={setBlocks} />
+                )}
+              </Fragment>
+            ))
+          )}
+        </div>
+      </SortableContext>
+    </div>
   );
 }
 
@@ -96,7 +185,11 @@ export default function Canvas({ blocks, setBlocks, onAddBlocks, onClear }) {
           ) : (
             blocks.map((b) => (
               <Fragment key={b.id}>
-                <BlockChip block={b} />
+                {b.kind === "group" ? (
+                  <GroupChip block={b} parentContainerId="root" setBlocks={setBlocks} />
+                ) : (
+                  <LeafChip block={b} containerId="root" setBlocks={setBlocks} />
+                )}
               </Fragment>
             ))
           )}

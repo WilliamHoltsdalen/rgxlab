@@ -145,24 +145,118 @@ export default function RegexBuilderApp() {
     return (list || []).map(rekeyDeep);
   }
 
+  // ----- Nested containers helpers -----
+  function getContainerChildren(tree, containerId) {
+    if (!containerId || containerId === "root") return tree;
+    if (!containerId.startsWith("group:")) return tree;
+    const targetId = containerId.slice("group:".length);
+    function walk(list) {
+      for (const b of list) {
+        if (b.kind === "group" && b.id === targetId) return b.children || [];
+        if (b.kind === "group") {
+          const found = walk(b.children || []);
+          if (found) return found;
+        }
+      }
+      return null;
+    }
+    return walk(tree) ?? [];
+  }
+
+  function setContainerChildren(tree, containerId, children) {
+    if (!containerId || containerId === "root") return children;
+    if (!containerId.startsWith("group:")) return tree;
+    const targetId = containerId.slice("group:".length);
+    function mapList(list) {
+      return (list || []).map((b) => {
+        if (b.kind === "group" && b.id === targetId) {
+          return { ...b, children };
+        }
+        if (b.kind === "group") {
+          return { ...b, children: mapList(b.children || []) };
+        }
+        return b;
+      });
+    }
+    return mapList(tree);
+  }
+
+  function removeFromContainer(tree, containerId, id) {
+    const children = getContainerChildren(tree, containerId);
+    const idx = children.findIndex((x) => x.id === id);
+    if (idx === -1) return { nextTree: tree, removed: null, index: -1 };
+    const removed = children[idx];
+    const nextChildren = children.slice();
+    nextChildren.splice(idx, 1);
+    const nextTree = setContainerChildren(tree, containerId, nextChildren);
+    return { nextTree, removed, index: idx };
+  }
+
+  function insertIntoContainer(tree, containerId, index, items) {
+    const children = getContainerChildren(tree, containerId);
+    const nextChildren = children.slice();
+    const safeIndex = Math.max(0, Math.min(index, nextChildren.length));
+    nextChildren.splice(safeIndex, 0, ...items);
+    return setContainerChildren(tree, containerId, nextChildren);
+  }
+
   function handleDragEnd(event) {
     const { active, over } = event;
     if (!active || !over) return;
 
     const activeData = active.data?.current;
+    const overData = over.data?.current;
 
     // Deleting by dropping into trash
     if (activeData?.type === "canvas-item" && over.id === "trash") {
-      setBlocks((prev) => prev.filter((b) => b.id !== active.id));
+      const sourceContainer = activeData.containerId || "root";
+      setBlocks((prev) => removeFromContainer(prev, sourceContainer, active.id).nextTree);
       return;
     }
 
-    // Reordering within canvas
+    // Determine target container and index
+    let targetContainer = "root";
+    let targetIndex = null;
+    if (typeof over.id === "string" && over.id.startsWith("group-container:")) {
+      targetContainer = `group:${over.id.slice("group-container:".length)}`;
+      targetIndex = getContainerChildren(blocks, targetContainer).length; // append
+    } else if (overData?.containerId) {
+      targetContainer = overData.containerId;
+      const targetChildren = getContainerChildren(blocks, targetContainer);
+      const idx = targetChildren.findIndex((x) => x.id === over.id);
+      targetIndex = idx === -1 ? targetChildren.length : idx;
+    } else if (over.id === "canvas-container") {
+      targetContainer = "root";
+      targetIndex = blocks.length;
+    } else {
+      // over is a root item id
+      const idx = blocks.findIndex((b) => b.id === over.id);
+      targetContainer = "root";
+      targetIndex = idx === -1 ? blocks.length : idx;
+    }
+
+    // Reordering/moving existing canvas item
     if (activeData?.type === "canvas-item") {
-      const oldIndex = blocks.findIndex((b) => b.id === active.id);
-      const newIndex = blocks.findIndex((b) => b.id === over.id);
-      if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return;
-      setBlocks((prev) => arrayMove(prev, oldIndex, newIndex));
+      const sourceContainer = activeData.containerId || "root";
+      if (sourceContainer === targetContainer) {
+        const list = getContainerChildren(blocks, sourceContainer);
+        const oldIndex = list.findIndex((x) => x.id === active.id);
+        const newIndex = targetIndex;
+        if (oldIndex === -1 || newIndex == null || oldIndex === newIndex) return;
+        setBlocks((prev) => {
+          const current = getContainerChildren(prev, sourceContainer);
+          const moved = arrayMove(current, oldIndex, newIndex);
+          return setContainerChildren(prev, sourceContainer, moved);
+        });
+      } else {
+        // Cross-container move
+        setBlocks((prev) => {
+          const removedRes = removeFromContainer(prev, sourceContainer, active.id);
+          if (!removedRes.removed) return prev;
+          const items = [removedRes.removed];
+          return insertIntoContainer(removedRes.nextTree, targetContainer, targetIndex ?? 0, items);
+        });
+      }
       return;
     }
 
@@ -170,16 +264,7 @@ export default function RegexBuilderApp() {
     if (activeData?.type === "palette-item") {
       const toAdd = rekeyBlocks(activeData.blocks);
       if (!toAdd.length) return;
-      setBlocks((prev) => {
-        if (over.id === "canvas-container" || prev.length === 0) {
-          return [...prev, ...toAdd];
-        }
-        const index = prev.findIndex((b) => b.id === over.id);
-        if (index === -1) return [...prev, ...toAdd];
-        const next = prev.slice();
-        next.splice(index, 0, ...toAdd);
-        return next;
-      });
+      setBlocks((prev) => insertIntoContainer(prev, targetContainer, targetIndex ?? getContainerChildren(prev, targetContainer).length, toAdd));
     }
   }
 
