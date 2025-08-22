@@ -5,6 +5,8 @@ import { useDroppable, useDndMonitor } from "@dnd-kit/core";
 import { useSortable, SortableContext, horizontalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Blocks as B } from "@/lib/regex/blocks";
+import { Trash2 } from "lucide-react";
+import { toast } from "sonner";
 
 // Flash utility replacement using CSS animation
 function flash(el) {
@@ -143,6 +145,7 @@ export default function Canvas({ blocks, setBlocks, onAddBlocks, onClear }) {
   const listRef = useRef(null);
   const [isOverContainer, setIsOverContainer] = useState(false);
   const [isDraggingChip, setIsDraggingChip] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
 
   useDndMonitor({
     onDragStart({ active }) {
@@ -175,7 +178,15 @@ export default function Canvas({ blocks, setBlocks, onAddBlocks, onClear }) {
       <div className="flex items-center justify-between">
         <h2 className="font-medium">Canvas</h2>
         <div className="flex items-center gap-2">
-          <button className="text-sm rounded-md px-3 py-1.5 bg-black/5 dark:bg-white/10" type="button" onClick={onClear}>Clear</button>
+          <button
+            className="text-sm rounded-md px-3 py-1.5 bg-black/5 dark:bg-white/10 inline-flex items-center gap-2"
+            type="button"
+            onClick={() => { setShowConfirm(true); }}
+          >
+            <Trash2 size={16} aria-hidden="true" />
+            <span aria-hidden>Clear</span>
+            <span className="sr-only">Clear canvas</span>
+          </button>
         </div>
       </div>
       <SortableContext items={blocks.map((b) => b.id)} strategy={horizontalListSortingStrategy}>
@@ -202,6 +213,30 @@ export default function Canvas({ blocks, setBlocks, onAddBlocks, onClear }) {
           style={{ backgroundImage: trashPattern }}
         >
           Drop here to remove
+        </div>
+      ) : null}
+      {showConfirm ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50" />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="clear-canvas-title"
+            className="relative z-10 w-full max-w-sm rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-black p-4 shadow-lg"
+          >
+            <h3 id="clear-canvas-title" className="text-base font-medium">Clear canvas?</h3>
+            <p className="mt-1 text-sm opacity-80">{blocks.length > 0 ? `${blocks.length} block${blocks.length === 1 ? "" : "s"} will be removed.` : "No blocks present."}</p>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button type="button" className="rounded-md px-3 py-1.5 text-sm border border-black/20 dark:border-white/20" onClick={() => setShowConfirm(false)}>Cancel</button>
+              <button
+                type="button"
+                className="rounded-md px-3 py-1.5 text-sm bg-red-600 text-white"
+                onClick={() => { onClear(); setShowConfirm(false); toast.success("Canvas cleared"); }}
+              >
+                Clear
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
     </section>

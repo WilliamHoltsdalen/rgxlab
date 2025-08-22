@@ -1,12 +1,16 @@
 "use client";
 
+import { Copy, Share2 } from "lucide-react";
+import { toast } from "sonner";
+
 export default function OutputControls({ regex, manualSource, setManualSource, manualInvalid, placeholderSource }) {
   const copy = async () => {
     try {
       const textToCopy = manualSource && manualSource.length > 0 ? manualSource : (placeholderSource || regex.source || "");
       await navigator.clipboard.writeText(textToCopy);
+      toast.success("Copied regex to clipboard");
     } catch {
-      // noop
+      toast.error("Failed to copy to clipboard");
     }
   };
 
@@ -23,17 +27,21 @@ export default function OutputControls({ regex, manualSource, setManualSource, m
           aria-invalid={manualInvalid || undefined}
         />
         <div className="flex items-center gap-2 shrink-0">
-          <button className="rounded-md bg-black text-white dark:bg-white dark:text-black px-3 py-2 text-sm" type="button" onClick={copy}>
-            Copy
+          <button className="rounded-md bg-black text-white dark:bg-white dark:text-black px-3 py-2 text-sm inline-flex items-center gap-2" type="button" onClick={copy}>
+            <Copy size={16} aria-hidden="true" />
+            <span className="sr-only">Copy</span>
+            <span aria-hidden>Copy</span>
           </button>
           <button
-            className="rounded-md px-3 py-2 text-sm border border-black/20 dark:border-white/20 text-black/50 dark:text-white/50 cursor-not-allowed"
+            className="rounded-md px-3 py-2 text-sm border border-black/20 dark:border-white/20 text-black/50 dark:text-white/50 cursor-not-allowed inline-flex items-center gap-2"
             type="button"
             disabled
             aria-disabled="true"
             title="Publish to library (coming soon)"
           >
-            Publish
+            <Share2 size={16} aria-hidden="true" />
+            <span aria-hidden>Publish</span>
+            <span className="sr-only">Publish (coming soon)</span>
           </button>
         </div>
       </div>

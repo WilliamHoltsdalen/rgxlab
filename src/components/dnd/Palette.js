@@ -4,6 +4,8 @@ import { useRef } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { Presets } from "@/lib/regex/presets";
 import { Blocks as B, Q } from "@/lib/regex/blocks";
+import { toast } from "sonner";
+import { ListRestart } from "lucide-react";
 
 const PALETTE_ITEMS = [
   { id: "literal", label: "Literal", data: () => [B.literal("")] },
@@ -68,8 +70,15 @@ export default function Palette({ onLoadPreset }) {
         <h3 className="text-sm font-medium opacity-70">Presets</h3>
         <div className="grid grid-cols-2 gap-2">
           {Object.keys(Presets).map((k) => (
-            <button key={k} className="rounded-md bg-black/5 dark:bg-white/10 px-3 py-2 text-sm" type="button" onClick={() => onLoadPreset(k)}>
-              {k}
+            <button
+              key={k}
+              className="rounded-md bg-black/5 dark:bg-white/10 px-3 py-2 text-sm inline-flex items-center gap-2"
+              type="button"
+              onClick={() => { onLoadPreset(k); toast.success(`Preset loaded: ${k}`); }}
+            >
+              <ListRestart size={16} aria-hidden="true" />
+              <span aria-hidden>{k}</span>
+              <span className="sr-only">Load preset {k}</span>
             </button>
           ))}
         </div>
