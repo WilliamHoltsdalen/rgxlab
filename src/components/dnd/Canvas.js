@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { draggable, dropTargetForElements, monitorForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { reorder } from "@atlaskit/pragmatic-drag-and-drop/reorder";
@@ -68,6 +68,16 @@ function BlockChip({ block, onRemove }) {
 export default function Canvas({ blocks, setBlocks, onAddBlocks, onClear }) {
   const ref = useRef(null);
   const listRef = useRef(null);
+  const [hover, setHover] = useState(null); // { index: number, edge: 'left'|'right' }
+  const [isOverContainer, setIsOverContainer] = useState(false);
+  const hoverRef = useRef(null);
+  const lastEdgeChangeTs = useRef(0);
+
+  // Ensure any insertion indicator is cleared after a successful reorder/insert
+  useEffect(() => {
+    setHover(null);
+    setIsOverContainer(false);
+  }, [blocks]);
 
   useEffect(() => {
     const el = ref.current;
@@ -93,6 +103,43 @@ export default function Canvas({ blocks, setBlocks, onAddBlocks, onClear }) {
 
     // Global monitor for closest-edge reorder calculations
     const cleanupMonitor = monitorForElements({
+      onDrag({ location, source }) {
+        const targets = location.current.dropTargets;
+        const chipRecord = targets.find((t) => t.element.classList.contains("canvas-chip"));
+        if (chipRecord) {
+          const indexOfTarget = Number(chipRecord.element.getAttribute("data-index"));
+          const edge = extractClosestEdge(chipRecord.data) || "left";
+          const now = performance.now();
+          const prev = hoverRef.current;
+          const next = { index: indexOfTarget, edge };
+          // Hysteresis: if flipping edges on same chip too fast, keep previous
+          if (
+            prev &&
+            prev.index === next.index &&
+            prev.edge !== next.edge &&
+            now - lastEdgeChangeTs.current < 120
+          ) {
+            // keep prev; do not update
+          } else {
+            if (!prev || prev.index !== next.index || prev.edge !== next.edge) {
+              hoverRef.current = next;
+              lastEdgeChangeTs.current = now;
+              setHover(next);
+            }
+          }
+          if (isOverContainer) setIsOverContainer(false);
+        } else {
+          // over container only
+          if (hoverRef.current) {
+            hoverRef.current = null;
+            setHover(null);
+          }
+          const overContainer = Boolean(targets.find((t) => t.element === ref.current));
+          // Highlight container only for palette drags to avoid flicker during reorder
+          const shouldHighlight = overContainer && source.data?.type === "palette-item";
+          if (isOverContainer !== shouldHighlight) setIsOverContainer(shouldHighlight);
+        }
+      },
       onDrop({ location, source }) {
         const targets = location.current.dropTargets;
         if (!targets.length) return;
@@ -149,6 +196,9 @@ export default function Canvas({ blocks, setBlocks, onAddBlocks, onClear }) {
             if (chip) triggerPostMoveFlash(chip);
           });
         }
+        hoverRef.current = null;
+        setHover(null);
+        setIsOverContainer(false);
       },
     });
 
@@ -199,18 +249,28 @@ export default function Canvas({ blocks, setBlocks, onAddBlocks, onClear }) {
   const preview = useMemo(() => buildRegex("javascript", blocks), [blocks]);
 
   return (
-    <section ref={ref} className="min-h-[220px] rounded-lg border border-dashed border-black/15 dark:border-white/20 bg-white/40 dark:bg-white/5 backdrop-blur p-4 flex flex-col gap-3">
+    <section ref={ref} className={`min-h-[220px] rounded-lg border border-dashed ${isOverContainer ? "border-blue-400" : "border-black/15 dark:border-white/20"} bg-white/40 dark:bg-white/5 backdrop-blur p-4 flex flex-col gap-3 transition-colors`}>
       <div className="flex items-center justify-between">
         <h2 className="font-medium">Canvas</h2>
         <div className="flex items-center gap-2">
           <button className="text-sm rounded-md px-3 py-1.5 bg-black/5 dark:bg-white/10" type="button" onClick={onClear}>Clear</button>
         </div>
       </div>
-      <div ref={listRef} className="flex flex-wrap gap-2">
+      <div ref={listRef} className="flex flex-wrap gap-2 items-center">
         {blocks.length === 0 ? (
           <p className="text-sm opacity-60">Drop items here…</p>
         ) : (
-          blocks.map((b) => <BlockChip key={b.id} block={b} onRemove={(id) => setBlocks((prev) => prev.filter((x) => x.id !== id))} />)
+          blocks.map((b, i) => (
+            <>
+              {hover && hover.index === i && hover.edge === "left" ? (
+                <span key={`ins-left-${b.id}`} className="w-1 h-6 bg-blue-500 rounded-full animate-pulse" />
+              ) : null}
+              <BlockChip key={b.id} block={b} onRemove={(id) => setBlocks((prev) => prev.filter((x) => x.id !== id))} />
+              {hover && hover.index === i && hover.edge === "right" ? (
+                <span key={`ins-right-${b.id}`} className="w-1 h-6 bg-blue-500 rounded-full animate-pulse" />
+              ) : null}
+            </>
+          ))
         )}
       </div>
       <div className="text-xs opacity-70 font-mono">{preview.source}</div>
