@@ -2,6 +2,7 @@
 
 import { Copy, Share2 } from "lucide-react";
 import { toast } from "sonner";
+import { motion } from "framer-motion";
 
 export default function OutputControls({ regex, manualSource, setManualSource, manualInvalid, placeholderSource }) {
   const copy = async () => {
@@ -27,22 +28,25 @@ export default function OutputControls({ regex, manualSource, setManualSource, m
           aria-invalid={manualInvalid || undefined}
         />
         <div className="flex items-center gap-2 shrink-0">
-          <button className="rounded-md bg-black text-white dark:bg-white dark:text-black px-3 py-2 text-sm inline-flex items-center gap-2" type="button" onClick={copy}>
+          <motion.button className="rounded-md bg-black text-white dark:bg-white dark:text-black px-3 py-2 text-sm inline-flex items-center gap-2" type="button" onClick={copy} whileHover={{ scale: 1.06, y: -1 }} whileTap={{ scale: 0.96, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>
             <Copy size={16} aria-hidden="true" />
             <span className="sr-only">Copy</span>
             <span aria-hidden>Copy</span>
-          </button>
-          <button
+          </motion.button>
+          <motion.button
             className="rounded-md px-3 py-2 text-sm border border-black/20 dark:border-white/20 text-black/50 dark:text-white/50 cursor-not-allowed inline-flex items-center gap-2"
             type="button"
             disabled
             aria-disabled="true"
             title="Publish to library (coming soon)"
+            whileHover={{ scale: 1.04, y: -0.5 }}
+            whileTap={{ scale: 0.98, y: 0 }}
+            transition={{ type: "spring", stiffness: 300, damping: 20 }}
           >
             <Share2 size={16} aria-hidden="true" />
             <span aria-hidden>Publish</span>
             <span className="sr-only">Publish (coming soon)</span>
-          </button>
+          </motion.button>
         </div>
       </div>
       {manualInvalid ? (

@@ -23,6 +23,8 @@ const LANGUAGES = [
 ];
 
 export default function RegexBuilderApp() {
+  const [isClient, setIsClient] = useState(false);
+  useEffect(() => { setIsClient(true); }, []);
   const [language, setLanguage] = useState("javascript");
   const [flags, setFlags] = useState({ i: true, m: false, s: false, u: true, g: false, y: false });
   const [blocks, setBlocks] = useState([]);
@@ -318,47 +320,60 @@ export default function RegexBuilderApp() {
         </div>
       </header>
 
-      <DndContext
-        sensors={sensors}
-        onDragStart={handleDragStart}
-        onDragEnd={(e) => { handleDragEnd(e); setActiveDrag(null); }}
-        onDragCancel={handleDragCancel}
-        modifiers={[(args) => {
-          const type = args.active?.data?.current?.type;
-          return type === "palette-item" ? snapCenterToCursor(args) : args.transform;
-        }]}
-      >
+      {isClient ? (
+        <DndContext
+          sensors={sensors}
+          onDragStart={handleDragStart}
+          onDragEnd={(e) => { handleDragEnd(e); setActiveDrag(null); }}
+          onDragCancel={handleDragCancel}
+          modifiers={[(args) => {
+            const type = args.active?.data?.current?.type;
+            return type === "palette-item" ? snapCenterToCursor(args) : args.transform;
+          }]}
+        >
+          <div className="grid grid-cols-1 md:grid-cols-[300px_1fr] gap-6 items-start">
+            <Palette onLoadPreset={onLoadPreset} />
+            <Canvas blocks={blocks} setBlocks={(updater) => { markBuilderOrigin(); setBlocks(updater); }} onAddBlocks={(b) => { markBuilderOrigin(); onAddBlocks(b); }} onClear={() => { markBuilderOrigin(); onClear(); }} />
+          </div>
+          <DragOverlay dropAnimation={null}>
+            {activeDrag ? (
+              activeDrag.type === "palette-item" ? (
+                <button
+                  className="text-left rounded-md px-3 py-2 text-sm border border-black/10 dark:border-white/10 text-slate-900 shadow"
+                  style={{ backgroundColor: activeDrag.bg }}
+                  type="button"
+                >
+                  {activeDrag.label}
+                </button>
+              ) : (
+                (() => {
+                  const b = blocks.find((x) => x.id === activeDrag.id);
+                  if (!b) return null;
+                  return (
+                    <span
+                      className="relative rounded-md px-3 py-2 pr-7 text-sm border border-black/10 dark:border-white/10 text-slate-800 shadow"
+                      style={{ backgroundColor: getBlockColor(b.kind) }}
+                    >
+                      {b.kind}
+                    </span>
+                  );
+                })()
+              )
+            ) : null}
+          </DragOverlay>
+        </DndContext>
+      ) : (
         <div className="grid grid-cols-1 md:grid-cols-[300px_1fr] gap-6 items-start">
-          <Palette onLoadPreset={onLoadPreset} />
-          <Canvas blocks={blocks} setBlocks={(updater) => { markBuilderOrigin(); setBlocks(updater); }} onAddBlocks={(b) => { markBuilderOrigin(); onAddBlocks(b); }} onClear={() => { markBuilderOrigin(); onClear(); }} />
+          <aside className="rounded-lg border border-black/10 dark:border-white/15 bg-white/60 dark:bg-white/5 backdrop-blur p-4">
+            <h2 className="font-medium">Palette</h2>
+            <p className="text-sm opacity-60">Loading…</p>
+          </aside>
+          <section className="min-h-[220px] rounded-lg border border-dashed border-black/15 dark:border-white/20 bg-white/40 dark:bg-white/5 backdrop-blur p-4">
+            <h2 className="font-medium">Canvas</h2>
+            <p className="text-sm opacity-60 mt-2">Loading…</p>
+          </section>
         </div>
-        <DragOverlay dropAnimation={null}>
-          {activeDrag ? (
-            activeDrag.type === "palette-item" ? (
-              <button
-                className="text-left rounded-md px-3 py-2 text-sm border border-black/10 dark:border-white/10 text-slate-900 shadow"
-                style={{ backgroundColor: activeDrag.bg }}
-                type="button"
-              >
-                {activeDrag.label}
-              </button>
-            ) : (
-              (() => {
-                const b = blocks.find((x) => x.id === activeDrag.id);
-                if (!b) return null;
-                return (
-                  <span
-                    className="relative rounded-md px-3 py-2 pr-7 text-sm border border-black/10 dark:border-white/10 text-slate-800 shadow"
-                    style={{ backgroundColor: getBlockColor(b.kind) }}
-                  >
-                    {b.kind}
-                  </span>
-                );
-              })()
-            )
-          ) : null}
-        </DragOverlay>
-      </DndContext>
+      )}
 
       <OutputControls
         regex={effectiveRegex}
