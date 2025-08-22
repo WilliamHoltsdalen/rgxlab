@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState, useCallback } from "react";
+import { useMemo, useState, useCallback, useEffect, useRef } from "react";
 import Palette from "./dnd/Palette";
 import Canvas from "./dnd/Canvas";
 import LiveTester from "./tester/LiveTester";
 import OutputControls from "./tester/OutputControls";
 import { Presets } from "@/lib/regex/presets";
 import { buildRegex } from "@/lib/regex/builder";
+import { parseRegexToBlocks } from "@/lib/regex/parser";
 import { DndContext, useSensor, useSensors, PointerSensor, KeyboardSensor, DragOverlay } from "@dnd-kit/core";
 import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 
@@ -26,8 +27,80 @@ export default function RegexBuilderApp() {
   const [blocks, setBlocks] = useState([]);
   const [sample, setSample] = useState("Try dragging blocks and test here. Email: test@example.com");
   const [activeDrag, setActiveDrag] = useState(null);
+  const [manualSource, setManualSource] = useState("");
+  const lastOriginRef = useRef("builder"); // 'builder' | 'manual'
 
   const regex = useMemo(() => buildRegex(language, blocks, { flags }), [language, blocks, flags]);
+
+  function parseManualSource(source) {
+    const trimmed = String(source ?? "");
+    if (trimmed.length === 0) return null;
+    if (trimmed.startsWith("/")) {
+      const lastSlash = trimmed.lastIndexOf("/");
+      if (lastSlash > 0) {
+        const body = trimmed.slice(1, lastSlash);
+        const fl = trimmed.slice(lastSlash + 1).replace(/[^gimsuy]/g, "");
+        return { body, flags: fl, source: trimmed };
+      }
+    }
+    // Fallback: treat entire string as body with no flags
+    return { body: trimmed, flags: "", source: `/${trimmed}/` };
+  }
+
+  const manualParsed = useMemo(() => parseManualSource(manualSource), [manualSource]);
+
+  const manualInvalid = useMemo(() => {
+    if (!manualParsed) return false;
+    try {
+      // Validate in JS environment (LiveTester also runs in JS)
+      // Keep only supported JS flags to avoid runtime throws from unknown flags
+      const jsFlags = (manualParsed.flags || "").replace(/[^gimsuy]/g, "");
+      // eslint-disable-next-line no-new
+      new RegExp(manualParsed.body || "", jsFlags);
+      return false;
+    } catch {
+      return true;
+    }
+  }, [manualParsed]);
+
+  const effectiveRegex = useMemo(() => {
+    if (manualParsed && lastOriginRef.current === "manual") {
+      return { body: manualParsed.body, flags: manualParsed.flags, source: manualParsed.source };
+    }
+    return regex;
+  }, [manualParsed, regex]);
+
+  // Sync builder -> manual input (when user edits canvas or flags)
+  useEffect(() => {
+    if (lastOriginRef.current === "builder") {
+      setManualSource(regex.source);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [regex.source]);
+
+  // When manualSource changes due to user typing, parse and push into canvas
+  useEffect(() => {
+    if (lastOriginRef.current !== "manual") return;
+    const trimmed = manualSource.trim();
+    if (trimmed.length === 0) {
+      setBlocks([]);
+      return;
+    }
+    if (!manualParsed || manualInvalid) return; // don't sync invalid to canvas
+    const newBlocks = parseRegexToBlocks(manualParsed.body || "");
+    setBlocks(newBlocks);
+    // we intentionally do not alter flags here; user can toggle flags separately
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [manualParsed?.body, manualInvalid, manualSource]);
+
+  const setManualSourceFromUser = useCallback((value) => {
+    lastOriginRef.current = "manual";
+    setManualSource(value);
+  }, []);
+
+  const markBuilderOrigin = useCallback(() => {
+    lastOriginRef.current = "builder";
+  }, []);
 
   const onAddBlocks = useCallback((newBlocks) => {
     setBlocks((prev) => [...prev, ...newBlocks]);
@@ -139,7 +212,7 @@ export default function RegexBuilderApp() {
             aria-label="Language"
             className="rounded-md border border-black/10 dark:border-white/15 bg-white dark:bg-black px-3 py-2 text-sm"
             value={language}
-            onChange={(e) => setLanguage(e.target.value)}
+            onChange={(e) => { markBuilderOrigin(); setLanguage(e.target.value); }}
           >
             {LANGUAGES.map((l) => (
               <option key={l.id} value={l.id}>{l.label}</option>
@@ -148,7 +221,7 @@ export default function RegexBuilderApp() {
           <div className="flex items-center gap-2 text-sm">
             {(["i", "m", "s", "u", "g", "y"]).map((k) => (
               <label key={k} className="flex items-center gap-1">
-                <input type="checkbox" checked={Boolean(flags[k])} onChange={(e) => setFlags((f) => ({ ...f, [k]: e.target.checked }))} />
+                <input type="checkbox" checked={Boolean(flags[k])} onChange={(e) => { markBuilderOrigin(); setFlags((f) => ({ ...f, [k]: e.target.checked })); }} />
                 <span>{k}</span>
               </label>
             ))}
@@ -159,7 +232,7 @@ export default function RegexBuilderApp() {
       <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={(e) => { handleDragEnd(e); setActiveDrag(null); }} onDragCancel={handleDragCancel}>
         <div className="grid grid-cols-1 md:grid-cols-[300px_1fr] gap-6 items-start">
           <Palette onLoadPreset={onLoadPreset} />
-          <Canvas blocks={blocks} setBlocks={setBlocks} onAddBlocks={onAddBlocks} onClear={onClear} />
+          <Canvas blocks={blocks} setBlocks={(updater) => { markBuilderOrigin(); setBlocks(updater); }} onAddBlocks={(b) => { markBuilderOrigin(); onAddBlocks(b); }} onClear={() => { markBuilderOrigin(); onClear(); }} />
         </div>
         <DragOverlay dropAnimation={null}>
           {activeDrag ? (
@@ -189,9 +262,15 @@ export default function RegexBuilderApp() {
         </DragOverlay>
       </DndContext>
 
-      <OutputControls regex={regex} />
+      <OutputControls
+        regex={effectiveRegex}
+        manualSource={manualSource}
+        setManualSource={setManualSourceFromUser}
+        manualInvalid={manualInvalid}
+        placeholderSource={regex.source}
+      />
 
-      <LiveTester regex={regex} sample={sample} setSample={setSample} />
+      <LiveTester regex={effectiveRegex} sample={sample} setSample={setSample} />
     </div>
   );
 }
