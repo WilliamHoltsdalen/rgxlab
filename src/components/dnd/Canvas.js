@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, Fragment } from "react";
 import { draggable, dropTargetForElements, monitorForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { reorder } from "@atlaskit/pragmatic-drag-and-drop/reorder";
@@ -261,15 +261,15 @@ export default function Canvas({ blocks, setBlocks, onAddBlocks, onClear }) {
           <p className="text-sm opacity-60">Drop items here…</p>
         ) : (
           blocks.map((b, i) => (
-            <>
+            <Fragment key={b.id}>
               {hover && hover.index === i && hover.edge === "left" ? (
-                <span key={`ins-left-${b.id}`} className="w-1 h-6 bg-blue-500 rounded-full animate-pulse" />
+                <span className="w-1 h-6 bg-blue-500 rounded-full animate-pulse" />
               ) : null}
-              <BlockChip key={b.id} block={b} onRemove={(id) => setBlocks((prev) => prev.filter((x) => x.id !== id))} />
+              <BlockChip block={b} onRemove={(id) => setBlocks((prev) => prev.filter((x) => x.id !== id))} />
               {hover && hover.index === i && hover.edge === "right" ? (
-                <span key={`ins-right-${b.id}`} className="w-1 h-6 bg-blue-500 rounded-full animate-pulse" />
+                <span className="w-1 h-6 bg-blue-500 rounded-full animate-pulse" />
               ) : null}
-            </>
+            </Fragment>
           ))
         )}
       </div>
