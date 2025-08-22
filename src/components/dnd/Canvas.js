@@ -127,13 +127,13 @@ function GroupChip({ block, parentContainerId, setBlocks }) {
             <span className="text-xs opacity-50">Drop into group…</span>
           ) : (
             children.map((child) => (
-              <Fragment key={child.id}>
+              <span key={child.id} className="inline-flex">
                 {child.kind === "group" ? (
                   <GroupChip block={child} parentContainerId={`group:${block.id}`} setBlocks={setBlocks} />
                 ) : (
                   <LeafChip block={child} containerId={`group:${block.id}`} setBlocks={setBlocks} />
                 )}
-              </Fragment>
+              </span>
             ))
           )}
         </div>
@@ -142,7 +142,7 @@ function GroupChip({ block, parentContainerId, setBlocks }) {
   );
 }
 
-export default function Canvas({ blocks, setBlocks, onAddBlocks, onClear }) {
+export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAddBlocks, onClear }) {
   const listRef = useRef(null);
   const [isOverContainer, setIsOverContainer] = useState(false);
   const [isDraggingChip, setIsDraggingChip] = useState(false);
@@ -199,24 +199,21 @@ export default function Canvas({ blocks, setBlocks, onAddBlocks, onClear }) {
             <p className="text-sm opacity-60">Drop items here…</p>
           ) : (
             blocks.map((b) => (
-              <Fragment key={b.id}>
+              <span key={b.id} className="inline-flex">
                 {b.kind === "group" ? (
                   <GroupChip block={b} parentContainerId="root" setBlocks={setBlocks} />
                 ) : (
                   <LeafChip block={b} containerId="root" setBlocks={setBlocks} />
                 )}
-              </Fragment>
+              </span>
             ))
           )}
         </div>
       </SortableContext>
       {isDraggingChip ? (
-        <div
-          ref={setTrashRef}
-          className={`mt-3 ml-auto w-56 rounded-md border text-sm px-3 py-2 flex items-center justify-center transition-colors ${isOverTrash ? "bg-red-500/15 border-red-500 text-white" : "bg-red-500/10 border-red-300 text-white"}`}
-          style={{ backgroundImage: trashPattern }}
-        >
+        <div className={`mt-3 ml-auto w-56 rounded-md border text-sm px-3 py-2 flex items-center justify-center relative transition-colors ${isOverTrash ? "bg-red-500/15 border-red-500 text-white" : "bg-red-500/10 border-red-300 text-white"}`} style={{ backgroundImage: trashPattern }}>
           Drop here to remove
+          <div ref={setTrashRef} className="absolute inset-x-6 top-1/2 -translate-y-1/2 h-6 rounded" aria-hidden />
         </div>
       ) : null}
       <AnimatePresence>

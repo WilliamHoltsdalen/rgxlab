@@ -6,7 +6,7 @@ import { Presets } from "@/lib/regex/presets";
 import { buildRegex } from "@/lib/regex/builder";
 import { Blocks as B, Q } from "@/lib/regex/blocks";
 import { toast } from "sonner";
-import { ListRestart } from "lucide-react";
+import { LayoutTemplate } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 const PALETTE_ITEMS = [
@@ -102,13 +102,8 @@ export default function Palette({ onReplacePreset, onAppendPreset, language, cur
               whileTap={{ scale: 0.96, y: 0 }}
               transition={{ type: "spring", stiffness: 300, damping: 20 }}
             >
-              <motion.span
-                key={`icon-${k}-${loadedPreset === k}`}
-                initial={false}
-                animate={loadedPreset === k ? { rotate: [0, 360] } : { rotate: 0 }}
-                transition={{ duration: 0.4 }}
-              >
-                <ListRestart size={16} aria-hidden="true" />
+              <motion.span key={`icon-${k}-${loadedPreset === k}`} initial={false} animate={loadedPreset === k ? { rotate: [0, 360] } : { rotate: 0 }} transition={{ duration: 0.4 }}>
+                <LayoutTemplate size={16} aria-hidden="true" />
               </motion.span>
               <span aria-hidden className="truncate flex-1" title={k}>{k}</span>
               <span className="sr-only">Load preset {k}</span>

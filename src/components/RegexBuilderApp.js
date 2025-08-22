@@ -30,6 +30,8 @@ export default function RegexBuilderApp() {
   const [blocks, setBlocks] = useState([]);
   const [sample, setSample] = useState("Try dragging blocks and test here. Email: test@example.com");
   const [activeDrag, setActiveDrag] = useState(null);
+  const [dragRect, setDragRect] = useState(null); // { width, height }
+  const [hoverTarget, setHoverTarget] = useState(null);
   const [manualSource, setManualSource] = useState("");
   const lastOriginRef = useRef("builder"); // 'builder' | 'manual'
 
@@ -132,6 +134,35 @@ export default function RegexBuilderApp() {
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
+
+  // Collision detection that ignores the trash zone unless the pointer is very close to it
+  function safeCollisionDetection(args) {
+    const { droppableContainers, pointerCoordinates } = args;
+    if (!pointerCoordinates) return closestCenter(args);
+    const ITEM_Y_THRESHOLD = 36; // px vertical proximity required to target a specific item
+    const filtered = droppableContainers.filter((c) => {
+      const id = c?.id;
+      const rect = c?.rect?.current || c?.rect;
+      if (!rect) return false;
+      // Keep container surfaces always available
+      if (typeof id === "string" && (id === "canvas-container" || id.startsWith("group-container:"))) {
+        return true;
+      }
+      // Apply trash proximity threshold
+      if (id === "trash") {
+        const withinY = pointerCoordinates.y >= (rect.top - 28);
+        const withinX = pointerCoordinates.x >= (rect.left - 16) && pointerCoordinates.x <= (rect.right + 16);
+        return withinY && withinX;
+      }
+      // For individual items, require pointer to be within vertical threshold of the item box
+      const centerY = (rect.top + rect.bottom) / 2;
+      const dy = Math.abs(pointerCoordinates.y - centerY);
+      return dy <= ITEM_Y_THRESHOLD;
+    });
+    // If we filtered everything out (e.g., pointer far above items), fall back to original list
+    const containers = filtered.length > 0 ? filtered : droppableContainers;
+    return closestCenter({ ...args, droppableContainers: containers });
+  }
 
   function newId() {
     return Math.random().toString(36).slice(2, 10);
@@ -324,10 +355,18 @@ export default function RegexBuilderApp() {
     const data = active.data?.current;
     if (!data) return;
     setActiveDrag({ id: active.id, ...data });
+    const rect = active?.rect?.current?.initial || active?.rect?.current || null;
+    if (rect) {
+      setDragRect({ width: Math.max(32, rect.width), height: Math.max(28, rect.height) });
+    } else {
+      setDragRect(null);
+    }
   }
 
   function handleDragCancel() {
     setActiveDrag(null);
+    setHoverTarget(null);
+    setDragRect(null);
   }
 
   function getBlockColor(kind) {
@@ -371,9 +410,42 @@ export default function RegexBuilderApp() {
       {isClient ? (
         <DndContext
           sensors={sensors}
-          collisionDetection={closestCenter}
+          collisionDetection={safeCollisionDetection}
           onDragStart={handleDragStart}
-          onDragEnd={(e) => { handleDragEnd(e); setActiveDrag(null); }}
+          onDragOver={(event) => {
+            const { active, over } = event;
+            if (!active || !over) { setHoverTarget(null); return; }
+            const activeData = active.data?.current;
+            const overData = over.data?.current;
+            let targetContainer = "root";
+            let targetIndex = null;
+            if (typeof over.id === "string" && over.id.startsWith("group-container:")) {
+              targetContainer = `group:${over.id.slice("group-container:".length)}`;
+              targetIndex = getContainerChildren(blocks, targetContainer).length;
+            } else if (overData?.containerId) {
+              targetContainer = overData.containerId;
+              const targetChildren = getContainerChildren(blocks, targetContainer);
+              const idx = targetChildren.findIndex((x) => x.id === over.id);
+              targetIndex = idx === -1 ? targetChildren.length : idx;
+            } else if (over.id === "canvas-container") {
+              targetContainer = "root";
+              targetIndex = blocks.length;
+            } else {
+              const idx = blocks.findIndex((b) => b.id === over.id);
+              targetContainer = "root";
+              targetIndex = idx === -1 ? blocks.length : idx;
+            }
+            if (activeData?.type === "canvas-item" && typeof targetContainer === "string" && targetContainer.startsWith("group:")) {
+              const targetGroupId = targetContainer.slice("group:".length);
+              if (active.id === targetGroupId) { setHoverTarget(null); return; }
+              const activeBlock = findBlockById(blocks, active.id);
+              if (activeBlock && activeBlock.kind === "group" && groupContainsGroup(blocks, activeBlock.id, targetGroupId)) {
+                setHoverTarget(null); return;
+              }
+            }
+            setHoverTarget({ containerId: targetContainer, index: targetIndex ?? 0 });
+          }}
+          onDragEnd={(e) => { handleDragEnd(e); setActiveDrag(null); setHoverTarget(null); setDragRect(null); }}
           onDragCancel={handleDragCancel}
           modifiers={[(args) => {
             const type = args.active?.data?.current?.type;
@@ -382,13 +454,13 @@ export default function RegexBuilderApp() {
         >
           <div className="grid grid-cols-1 md:grid-cols-[300px_1fr] gap-6 items-start">
             <Palette onReplacePreset={onLoadPreset} onAppendPreset={onAppendPreset} language={language} currentRegex={effectiveRegex} />
-            <Canvas blocks={blocks} setBlocks={(updater) => { markBuilderOrigin(); setBlocks(updater); }} onAddBlocks={(b) => { markBuilderOrigin(); onAddBlocks(b); }} onClear={() => { markBuilderOrigin(); onClear(); }} />
+            <Canvas blocks={blocks} hoverTarget={hoverTarget} dragRect={dragRect} setBlocks={(updater) => { markBuilderOrigin(); setBlocks(updater); }} onAddBlocks={(b) => { markBuilderOrigin(); onAddBlocks(b); }} onClear={() => { markBuilderOrigin(); onClear(); }} />
           </div>
           <DragOverlay>
             {activeDrag ? (
               activeDrag.type === "palette-item" ? (
                 <button
-                  className="text-left rounded-md px-3 py-2 text-sm border border-black/10 dark:border-white/10 text-slate-900 shadow"
+                  className="text-left rounded-md px-3 py-2 text-sm border border-black/10 dark:border-white/10 text-slate-900 shadow ring-2 ring-blue-500/70 ring-offset-2"
                   style={{ backgroundColor: activeDrag.bg }}
                   type="button"
                 >
@@ -400,7 +472,7 @@ export default function RegexBuilderApp() {
                   if (!b) return null;
                   return (
                     <span
-                      className="relative rounded-md px-3 py-2 pr-7 text-sm border border-black/10 dark:border-white/10 text-slate-800 shadow"
+                      className="relative rounded-md px-3 py-2 pr-7 text-sm border border-black/10 dark:border-white/10 text-slate-800 shadow ring-2 ring-blue-500/70 ring-offset-2"
                       style={{ backgroundColor: getBlockColor(b.kind) }}
                     >
                       {b.kind}
