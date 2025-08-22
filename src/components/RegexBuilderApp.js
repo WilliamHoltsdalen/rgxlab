@@ -8,7 +8,7 @@ import OutputControls from "./tester/OutputControls";
 import { Presets } from "@/lib/regex/presets";
 import { buildRegex } from "@/lib/regex/builder";
 import { parseRegexToBlocks } from "@/lib/regex/parser";
-import { DndContext, useSensor, useSensors, PointerSensor, KeyboardSensor, DragOverlay } from "@dnd-kit/core";
+import { DndContext, useSensor, useSensors, PointerSensor, KeyboardSensor, DragOverlay, closestCenter } from "@dnd-kit/core";
 import { snapCenterToCursor } from "@dnd-kit/modifiers";
 import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 
@@ -116,6 +116,14 @@ export default function RegexBuilderApp() {
     if (factory) {
       markBuilderOrigin();
       setBlocks(factory());
+    }
+  }, []);
+
+  const onAppendPreset = useCallback((name) => {
+    const factory = Presets[name];
+    if (factory) {
+      markBuilderOrigin();
+      setBlocks((prev) => [...prev, ...factory()]);
     }
   }, []);
 
@@ -323,6 +331,7 @@ export default function RegexBuilderApp() {
       {isClient ? (
         <DndContext
           sensors={sensors}
+          collisionDetection={closestCenter}
           onDragStart={handleDragStart}
           onDragEnd={(e) => { handleDragEnd(e); setActiveDrag(null); }}
           onDragCancel={handleDragCancel}
@@ -332,10 +341,10 @@ export default function RegexBuilderApp() {
           }]}
         >
           <div className="grid grid-cols-1 md:grid-cols-[300px_1fr] gap-6 items-start">
-            <Palette onLoadPreset={onLoadPreset} />
+            <Palette onReplacePreset={onLoadPreset} onAppendPreset={onAppendPreset} language={language} currentRegex={effectiveRegex} />
             <Canvas blocks={blocks} setBlocks={(updater) => { markBuilderOrigin(); setBlocks(updater); }} onAddBlocks={(b) => { markBuilderOrigin(); onAddBlocks(b); }} onClear={() => { markBuilderOrigin(); onClear(); }} />
           </div>
-          <DragOverlay dropAnimation={null}>
+          <DragOverlay>
             {activeDrag ? (
               activeDrag.type === "palette-item" ? (
                 <button

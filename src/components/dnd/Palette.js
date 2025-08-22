@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState, useMemo } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { Presets } from "@/lib/regex/presets";
+import { buildRegex } from "@/lib/regex/builder";
 import { Blocks as B, Q } from "@/lib/regex/blocks";
 import { toast } from "sonner";
 import { ListRestart } from "lucide-react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 
 const PALETTE_ITEMS = [
   { id: "literal", label: "Literal", data: () => [B.literal("")] },
@@ -58,8 +59,26 @@ function DraggablePaletteItem({ id, label, bg }) {
   );
 }
 
-export default function Palette({ onLoadPreset }) {
+export default function Palette({ onReplacePreset, onAppendPreset, language, currentRegex }) {
   const containerRef = useRef(null);
+  const [loadedPreset, setLoadedPreset] = useState("");
+  const [dialogPreset, setDialogPreset] = useState("");
+  const activePreset = useMemo(() => {
+    try {
+      const body = String(currentRegex?.body ?? "");
+      const flags = String(currentRegex?.flags ?? "");
+      for (const name of Object.keys(Presets)) {
+        const blocks = Presets[name]();
+        const built = buildRegex(language || "javascript", blocks, { flags: {} });
+        if (built.body === body) {
+          return name;
+        }
+      }
+      return "";
+    } catch {
+      return "";
+    }
+  }, [currentRegex?.body, currentRegex?.flags, language]);
 
   return (
     <aside className="rounded-lg border border-black/10 dark:border-white/15 bg-white/60 dark:bg-white/5 backdrop-blur p-4 flex flex-col gap-4">
@@ -76,20 +95,55 @@ export default function Palette({ onLoadPreset }) {
           {Object.keys(Presets).map((k) => (
             <motion.button
               key={k}
-              className="rounded-md bg-black/5 dark:bg-white/10 px-3 py-2 text-sm inline-flex items-center gap-2"
+              className={`rounded-md w-full min-w-0 overflow-hidden px-3 py-2 text-sm inline-flex items-center gap-2 justify-start ${activePreset === k ? "border-2 border-blue-500 bg-blue-500/5 dark:border-blue-400" : "border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/10"}`}
               type="button"
-              onClick={() => { onLoadPreset(k); toast.success(`Preset loaded: ${k}`); }}
+              onClick={() => { setDialogPreset(k); }}
               whileHover={{ scale: 1.06, y: -1 }}
               whileTap={{ scale: 0.96, y: 0 }}
               transition={{ type: "spring", stiffness: 300, damping: 20 }}
             >
-              <ListRestart size={16} aria-hidden="true" />
-              <span aria-hidden>{k}</span>
+              <motion.span
+                key={`icon-${k}-${loadedPreset === k}`}
+                initial={false}
+                animate={loadedPreset === k ? { rotate: [0, 360] } : { rotate: 0 }}
+                transition={{ duration: 0.4 }}
+              >
+                <ListRestart size={16} aria-hidden="true" />
+              </motion.span>
+              <span aria-hidden className="truncate flex-1" title={k}>{k}</span>
               <span className="sr-only">Load preset {k}</span>
             </motion.button>
           ))}
         </div>
       </div>
+
+      <AnimatePresence>
+        {dialogPreset ? (
+          <>
+            <motion.div className="fixed inset-0 z-40 bg-black/50" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
+            <div className="fixed inset-0 z-50 flex items-center justify-center">
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="preset-dialog-title"
+                className="relative z-10 w-full max-w-sm rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-black p-4 shadow-lg"
+                initial={{ y: 8, opacity: 0, scale: 0.98 }}
+                animate={{ y: 0, opacity: 1, scale: 1 }}
+                exit={{ y: 8, opacity: 0, scale: 0.98 }}
+                transition={{ type: "spring", stiffness: 300, damping: 30 }}
+              >
+                <h3 id="preset-dialog-title" className="text-base font-medium">Load preset “{dialogPreset}”?</h3>
+                <p className="mt-1 text-sm opacity-80">Choose how to apply this preset to the canvas.</p>
+                <div className="mt-4 flex items-center justify-end gap-2">
+                  <motion.button type="button" className="rounded-md px-3 py-1.5 text-sm border border-black/20 dark:border-white/20" onClick={() => setDialogPreset("")} whileHover={{ scale: 1.06, y: -1 }} whileTap={{ scale: 0.96, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>Cancel</motion.button>
+                  <motion.button type="button" className="rounded-md px-3 py-1.5 text-sm border border-black/20 dark:border-white/20" onClick={() => { onAppendPreset(dialogPreset); toast.success(`Appended preset: ${dialogPreset}`); setLoadedPreset(dialogPreset); setDialogPreset(""); }} whileHover={{ scale: 1.06, y: -1 }} whileTap={{ scale: 0.96, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>Append</motion.button>
+                  <motion.button type="button" className="rounded-md px-3 py-1.5 text-sm bg-black text-white dark:bg-white dark:text-black" onClick={() => { onReplacePreset(dialogPreset); toast.success(`Replaced with preset: ${dialogPreset}`); setLoadedPreset(dialogPreset); setDialogPreset(""); }} whileHover={{ scale: 1.06, y: -1 }} whileTap={{ scale: 0.96, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>Replace</motion.button>
+                </div>
+              </motion.div>
+            </div>
+          </>
+        ) : null}
+      </AnimatePresence>
     </aside>
   );
 }

@@ -1,13 +1,13 @@
 "use client";
 
-import { useMemo, useRef, useState, Fragment } from "react";
+import { useMemo, useRef, useState, useEffect, Fragment } from "react";
 import { useDroppable, useDndMonitor } from "@dnd-kit/core";
 import { useSortable, SortableContext, horizontalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Blocks as B } from "@/lib/regex/blocks";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 
 // Flash utility replacement using CSS animation
 function flash(el) {
@@ -219,33 +219,48 @@ export default function Canvas({ blocks, setBlocks, onAddBlocks, onClear }) {
           Drop here to remove
         </div>
       ) : null}
-      {showConfirm ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
-          <div className="absolute inset-0 bg-black/50" />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="clear-canvas-title"
-            className="relative z-10 w-full max-w-sm rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-black p-4 shadow-lg"
-          >
-            <h3 id="clear-canvas-title" className="text-base font-medium">Clear canvas?</h3>
-            <p className="mt-1 text-sm opacity-80">{blocks.length > 0 ? `${blocks.length} block${blocks.length === 1 ? "" : "s"} will be removed.` : "No blocks present."}</p>
-            <div className="mt-4 flex items-center justify-end gap-2">
-              <motion.button type="button" className="rounded-md px-3 py-1.5 text-sm border border-black/20 dark:border-white/20" onClick={() => setShowConfirm(false)} whileHover={{ scale: 1.06, y: -1 }} whileTap={{ scale: 0.96, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>Cancel</motion.button>
-              <motion.button
-                type="button"
-                className="rounded-md px-3 py-1.5 text-sm bg-red-600 text-white"
-                onClick={() => { onClear(); setShowConfirm(false); toast.success("Canvas cleared"); }}
-                whileHover={{ scale: 1.06, y: -1 }}
-                whileTap={{ scale: 0.96, y: 0 }}
-                transition={{ type: "spring", stiffness: 300, damping: 20 }}
+      <AnimatePresence>
+        {showConfirm ? (
+          <>
+            <motion.div
+              key="backdrop"
+              className="fixed inset-0 z-40 bg-black/50"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            />
+            <div className="fixed inset-0 z-50 flex items-center justify-center">
+              <motion.div
+                key="dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="clear-canvas-title"
+                className="relative z-10 w-full max-w-sm rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-black p-4 shadow-lg"
+                initial={{ y: 8, opacity: 0, scale: 0.98 }}
+                animate={{ y: 0, opacity: 1, scale: 1 }}
+                exit={{ y: 8, opacity: 0, scale: 0.98 }}
+                transition={{ type: "spring", stiffness: 300, damping: 30 }}
               >
-                Clear
-              </motion.button>
+                <h3 id="clear-canvas-title" className="text-base font-medium">Clear canvas?</h3>
+                <p className="mt-1 text-sm opacity-80">{blocks.length > 0 ? `${blocks.length} block${blocks.length === 1 ? "" : "s"} will be removed.` : "No blocks present."}</p>
+                <div className="mt-4 flex items-center justify-end gap-2">
+                  <motion.button type="button" className="rounded-md px-3 py-1.5 text-sm border border-black/20 dark:border-white/20" onClick={() => setShowConfirm(false)} whileHover={{ scale: 1.06, y: -1 }} whileTap={{ scale: 0.96, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>Cancel</motion.button>
+                  <motion.button
+                    type="button"
+                    className="rounded-md px-3 py-1.5 text-sm bg-red-600 text-white"
+                    onClick={() => { onClear(); setShowConfirm(false); toast.success("Canvas cleared"); }}
+                    whileHover={{ scale: 1.06, y: -1 }}
+                    whileTap={{ scale: 0.96, y: 0 }}
+                    transition={{ type: "spring", stiffness: 300, damping: 20 }}
+                  >
+                    Clear
+                  </motion.button>
+                </div>
+              </motion.div>
             </div>
-          </div>
-        </div>
-      ) : null}
+          </>
+        ) : null}
+      </AnimatePresence>
     </section>
   );
 }
