@@ -7,6 +7,8 @@ import LiveTester from "./tester/LiveTester";
 import OutputControls from "./tester/OutputControls";
 import { Presets } from "@/lib/regex/presets";
 import { buildRegex } from "@/lib/regex/builder";
+import { DndContext, useSensor, useSensors, PointerSensor, KeyboardSensor, DragOverlay } from "@dnd-kit/core";
+import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 
 const LANGUAGES = [
   { id: "javascript", label: "JavaScript" },
@@ -23,6 +25,7 @@ export default function RegexBuilderApp() {
   const [flags, setFlags] = useState({ i: true, m: false, s: false, u: true, g: false, y: false });
   const [blocks, setBlocks] = useState([]);
   const [sample, setSample] = useState("Try dragging blocks and test here. Email: test@example.com");
+  const [activeDrag, setActiveDrag] = useState(null);
 
   const regex = useMemo(() => buildRegex(language, blocks, { flags }), [language, blocks, flags]);
 
@@ -36,6 +39,96 @@ export default function RegexBuilderApp() {
     const factory = Presets[name];
     if (factory) setBlocks(factory());
   }, []);
+
+  // dnd-kit sensors
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+
+  function newId() {
+    return Math.random().toString(36).slice(2, 10);
+  }
+
+  function rekeyDeep(block) {
+    const copy = { ...block, id: newId() };
+    if (Array.isArray(block.children)) {
+      copy.children = block.children.map(rekeyDeep);
+    }
+    if (Array.isArray(block.assertion)) {
+      copy.assertion = block.assertion.map(rekeyDeep);
+    }
+    if (Array.isArray(block.options)) {
+      copy.options = block.options.map((opt) => opt.map(rekeyDeep));
+    }
+    return copy;
+  }
+
+  function rekeyBlocks(list) {
+    return (list || []).map(rekeyDeep);
+  }
+
+  function handleDragEnd(event) {
+    const { active, over } = event;
+    if (!active || !over) return;
+
+    const activeData = active.data?.current;
+
+    // Deleting by dropping into trash
+    if (activeData?.type === "canvas-item" && over.id === "trash") {
+      setBlocks((prev) => prev.filter((b) => b.id !== active.id));
+      return;
+    }
+
+    // Reordering within canvas
+    if (activeData?.type === "canvas-item") {
+      const oldIndex = blocks.findIndex((b) => b.id === active.id);
+      const newIndex = blocks.findIndex((b) => b.id === over.id);
+      if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return;
+      setBlocks((prev) => arrayMove(prev, oldIndex, newIndex));
+      return;
+    }
+
+    // Inserting from palette
+    if (activeData?.type === "palette-item") {
+      const toAdd = rekeyBlocks(activeData.blocks);
+      if (!toAdd.length) return;
+      setBlocks((prev) => {
+        if (over.id === "canvas-container" || prev.length === 0) {
+          return [...prev, ...toAdd];
+        }
+        const index = prev.findIndex((b) => b.id === over.id);
+        if (index === -1) return [...prev, ...toAdd];
+        const next = prev.slice();
+        next.splice(index, 0, ...toAdd);
+        return next;
+      });
+    }
+  }
+
+  function handleDragStart(event) {
+    const { active } = event;
+    if (!active) return;
+    const data = active.data?.current;
+    if (!data) return;
+    setActiveDrag({ id: active.id, ...data });
+  }
+
+  function handleDragCancel() {
+    setActiveDrag(null);
+  }
+
+  function getBlockColor(kind) {
+    switch (kind) {
+      case "literal": return "#E3F2FD";
+      case "digit": return "#E8F5E9";
+      case "word": return "#FFF3E0";
+      case "whitespace": return "#F3E5F5";
+      case "any": return "#FCE4EC";
+      case "group": return "#E0F7FA";
+      default: return "#ECEFF1";
+    }
+  }
 
   return (
     <div className="w-full max-w-[1200px] mx-auto flex flex-col gap-6">
@@ -63,10 +156,38 @@ export default function RegexBuilderApp() {
         </div>
       </header>
 
-      <div className="grid grid-cols-1 md:grid-cols-[300px_1fr] gap-6 items-start">
-        <Palette onLoadPreset={onLoadPreset} />
-        <Canvas blocks={blocks} setBlocks={setBlocks} onAddBlocks={onAddBlocks} onClear={onClear} />
-      </div>
+      <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={(e) => { handleDragEnd(e); setActiveDrag(null); }} onDragCancel={handleDragCancel}>
+        <div className="grid grid-cols-1 md:grid-cols-[300px_1fr] gap-6 items-start">
+          <Palette onLoadPreset={onLoadPreset} />
+          <Canvas blocks={blocks} setBlocks={setBlocks} onAddBlocks={onAddBlocks} onClear={onClear} />
+        </div>
+        <DragOverlay dropAnimation={null}>
+          {activeDrag ? (
+            activeDrag.type === "palette-item" ? (
+              <button
+                className="text-left rounded-md px-3 py-2 text-sm border border-black/10 dark:border-white/10 text-slate-900 shadow"
+                style={{ backgroundColor: activeDrag.bg }}
+                type="button"
+              >
+                {activeDrag.label}
+              </button>
+            ) : (
+              (() => {
+                const b = blocks.find((x) => x.id === activeDrag.id);
+                if (!b) return null;
+                return (
+                  <span
+                    className="relative rounded-md px-3 py-2 pr-7 text-sm border border-black/10 dark:border-white/10 text-slate-800 shadow"
+                    style={{ backgroundColor: getBlockColor(b.kind) }}
+                  >
+                    {b.kind}
+                  </span>
+                );
+              })()
+            )
+          ) : null}
+        </DragOverlay>
+      </DndContext>
 
       <OutputControls regex={regex} />
 

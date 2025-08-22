@@ -1,38 +1,29 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, Fragment } from "react";
-import { draggable, dropTargetForElements, monitorForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
-import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
-import { reorder } from "@atlaskit/pragmatic-drag-and-drop/reorder";
-import { attachClosestEdge, extractClosestEdge } from "@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge";
-import { getReorderDestinationIndex } from "@atlaskit/pragmatic-drag-and-drop-hitbox/util/get-reorder-destination-index";
-import { triggerPostMoveFlash } from "@atlaskit/pragmatic-drag-and-drop-flourish/trigger-post-move-flash";
+import { useMemo, useRef, useState, Fragment } from "react";
+import { useDroppable, useDndMonitor } from "@dnd-kit/core";
+import { useSortable, SortableContext, horizontalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { Blocks as B } from "@/lib/regex/blocks";
-import { buildRegex } from "@/lib/regex/builder";
 
-function newId() {
-  return Math.random().toString(36).slice(2, 10);
-}
-
-function rekeyDeep(block) {
-  const copy = { ...block, id: newId() };
-  if (Array.isArray(block.children)) {
-    copy.children = block.children.map(rekeyDeep);
-  }
-  if (Array.isArray(block.assertion)) {
-    copy.assertion = block.assertion.map(rekeyDeep);
-  }
-  if (Array.isArray(block.options)) {
-    copy.options = block.options.map((opt) => opt.map(rekeyDeep));
-  }
-  return copy;
-}
-
-function rekeyBlocks(blocks) {
-  return (blocks || []).map(rekeyDeep);
+// Flash utility replacement using CSS animation
+function flash(el) {
+  if (!el) return;
+  el.classList.remove("flash-once");
+  // force reflow
+  // eslint-disable-next-line no-unused-expressions
+  el.offsetWidth;
+  el.classList.add("flash-once");
 }
 
 function BlockChip({ block, onRemove }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: block.id, data: { type: "canvas-item" } });
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.6 : 1,
+    zIndex: isDragging ? 10 : "auto",
+  };
   const color = useMemo(() => {
     switch (block.kind) {
       case "literal": return "#E3F2FD";
@@ -46,8 +37,11 @@ function BlockChip({ block, onRemove }) {
   }, [block.kind]);
   return (
     <span
-      className="canvas-chip relative group rounded-md px-2 py-1 pr-6 text-xs border border-black/10 dark:border-white/10 text-slate-800 shadow-sm hover:shadow transition-transform duration-150 will-change-transform select-none"
-      style={{ backgroundColor: color }}
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      className="canvas-chip relative group rounded-md px-3 py-2 pr-7 text-sm border border-black/10 dark:border-white/10 text-slate-800 shadow-sm hover:shadow transition-transform duration-150 will-change-transform select-none"
+      style={{ backgroundColor: color, ...style }}
       data-id={block.id}
     >
       {block.kind}
@@ -66,214 +60,66 @@ function BlockChip({ block, onRemove }) {
 }
 
 export default function Canvas({ blocks, setBlocks, onAddBlocks, onClear }) {
-  const ref = useRef(null);
   const listRef = useRef(null);
-  const [hover, setHover] = useState(null); // { index: number, edge: 'left'|'right' }
   const [isOverContainer, setIsOverContainer] = useState(false);
-  const hoverRef = useRef(null);
-  const lastEdgeChangeTs = useRef(0);
+  const [isDraggingChip, setIsDraggingChip] = useState(false);
 
-  // Ensure any insertion indicator is cleared after a successful reorder/insert
-  useEffect(() => {
-    setHover(null);
-    setIsOverContainer(false);
-  }, [blocks]);
+  useDndMonitor({
+    onDragStart({ active }) {
+      const activeType = active.data?.current?.type;
+      setIsDraggingChip(activeType === "canvas-item");
+    },
+    onDragMove({ over, active }) {
+      const activeType = active.data?.current?.type;
+      const overContainer = over?.id === "canvas-container";
+      setIsOverContainer(overContainer && activeType === "palette-item");
+    },
+    onDragEnd() {
+      setIsOverContainer(false);
+      setIsDraggingChip(false);
+    },
+    onDragCancel() {
+      setIsOverContainer(false);
+      setIsDraggingChip(false);
+    },
+  });
 
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    // Allow dropping from palette onto empty canvas (append)
-    const cleanupContainer = dropTargetForElements({
-      element: el,
-      onDrop({ source, location }) {
-        const data = source.data;
-        if (data?.type === "palette-item" && location.current.dropTargets.length === 1) {
-          const added = rekeyBlocks(data.blocks);
-          setBlocks((prev) => [...prev, ...added]);
-          // flourish on first added
-          queueMicrotask(() => {
-            const first = added[0];
-            if (!first) return;
-            const target = el.querySelector(`.canvas-chip[data-id="${first.id}"]`);
-            if (target) triggerPostMoveFlash(target);
-          });
-        }
-      },
-    });
-
-    // Global monitor for closest-edge reorder calculations
-    const cleanupMonitor = monitorForElements({
-      onDrag({ location, source }) {
-        const targets = location.current.dropTargets;
-        const chipRecord = targets.find((t) => t.element.classList.contains("canvas-chip"));
-        if (chipRecord) {
-          const indexOfTarget = Number(chipRecord.element.getAttribute("data-index"));
-          const edge = extractClosestEdge(chipRecord.data) || "left";
-          const now = performance.now();
-          const prev = hoverRef.current;
-          const next = { index: indexOfTarget, edge };
-          // Hysteresis: if flipping edges on same chip too fast, keep previous
-          if (
-            prev &&
-            prev.index === next.index &&
-            prev.edge !== next.edge &&
-            now - lastEdgeChangeTs.current < 120
-          ) {
-            // keep prev; do not update
-          } else {
-            if (!prev || prev.index !== next.index || prev.edge !== next.edge) {
-              hoverRef.current = next;
-              lastEdgeChangeTs.current = now;
-              setHover(next);
-            }
-          }
-          if (isOverContainer) setIsOverContainer(false);
-        } else {
-          // over container only
-          if (hoverRef.current) {
-            hoverRef.current = null;
-            setHover(null);
-          }
-          const overContainer = Boolean(targets.find((t) => t.element === ref.current));
-          // Highlight container only for palette drags to avoid flicker during reorder
-          const shouldHighlight = overContainer && source.data?.type === "palette-item";
-          if (isOverContainer !== shouldHighlight) setIsOverContainer(shouldHighlight);
-        }
-      },
-      onDrop({ location, source }) {
-        const targets = location.current.dropTargets;
-        if (!targets.length) return;
-        const src = source.data;
-
-        // Reordering within canvas relative to a chip
-        if (src?.type === "canvas-item") {
-          const startIndex = src.index;
-          const chipRecord = targets.find((t) => t.element.classList.contains("canvas-chip"));
-          if (!chipRecord) return;
-          const indexOfTarget = Number(chipRecord.element.getAttribute("data-index"));
-          const closestEdge = extractClosestEdge(chipRecord.data);
-
-          const finishIndex = getReorderDestinationIndex({
-            startIndex,
-            indexOfTarget,
-            closestEdgeOfTarget: closestEdge,
-            axis: "horizontal",
-          });
-
-          if (typeof finishIndex !== "number") return;
-
-          setBlocks((prev) => {
-            const next = reorder({ list: prev, startIndex, finishIndex });
-            return next;
-          });
-
-          // flourish on moved element at its new position
-          queueMicrotask(() => {
-            const chip = listRef.current?.querySelector(`.canvas-chip[data-index="${finishIndex}"]`);
-            if (chip) triggerPostMoveFlash(chip);
-          });
-          return;
-        }
-
-        // Insert palette item before/after a chip using closest-edge
-        if (src?.type === "palette-item") {
-          const chipRecord = targets.find((t) => t.element.classList.contains("canvas-chip"));
-          // If not over a chip, let container handler take it
-          if (!chipRecord) return;
-          const added = rekeyBlocks(src.blocks);
-          const indexOfTarget = Number(chipRecord.element.getAttribute("data-index"));
-          const edge = extractClosestEdge(chipRecord.data);
-          const insertIndex = edge === "right" ? indexOfTarget + 1 : indexOfTarget;
-          setBlocks((prev) => {
-            const next = prev.slice();
-            next.splice(insertIndex, 0, ...added);
-            return next;
-          });
-          queueMicrotask(() => {
-            const first = added[0];
-            if (!first) return;
-            const chip = listRef.current?.querySelector(`.canvas-chip[data-id="${first.id}"]`);
-            if (chip) triggerPostMoveFlash(chip);
-          });
-        }
-        hoverRef.current = null;
-        setHover(null);
-        setIsOverContainer(false);
-      },
-    });
-
-    return () => combine(cleanupContainer, cleanupMonitor)();
-  }, [setBlocks]);
-
-  // Make chips draggable and targets for reordering
-  useEffect(() => {
-    const listEl = listRef.current;
-    if (!listEl) return;
-
-    const chipNodes = Array.from(listEl.querySelectorAll(".canvas-chip"));
-
-    const cleanups = [];
-
-    chipNodes.forEach((node, index) => {
-      node.setAttribute("data-index", String(index));
-
-      // Make draggable within canvas
-      cleanups.push(
-        draggable({
-          element: node,
-          getInitialData: () => ({ type: "canvas-item", index }),
-        })
-      );
-
-      // Make as a drop target to insert before this node
-      cleanups.push(
-        dropTargetForElements({
-          element: node,
-          getData: ({ input, element }) => {
-            const data = { type: "chip", index };
-            try {
-              if (!element) return data;
-              return attachClosestEdge({ element, input, data });
-            } catch {
-              return data;
-            }
-          },
-          // No onDrop here; handled centrally in monitor to avoid double-processing
-        })
-      );
-    });
-
-    return () => cleanups.forEach((fn) => fn());
-  }, [blocks, setBlocks]);
-
-  const preview = useMemo(() => buildRegex("javascript", blocks), [blocks]);
+  const { setNodeRef: setContainerRef, isOver } = useDroppable({ id: "canvas-container" });
+  const { setNodeRef: setTrashRef, isOver: isOverTrash } = useDroppable({ id: "trash" });
+  const trashPattern = isOverTrash
+    ? 'repeating-linear-gradient(45deg, rgba(239,68,68,0.16) 0, rgba(239,68,68,0.16) 8px, rgba(239,68,68,0.28) 8px, rgba(239,68,68,0.28) 16px)'
+    : 'repeating-linear-gradient(45deg, rgba(239,68,68,0.10) 0, rgba(239,68,68,0.10) 8px, rgba(239,68,68,0.18) 8px, rgba(239,68,68,0.18) 16px)';
 
   return (
-    <section ref={ref} className={`min-h-[220px] rounded-lg border border-dashed ${isOverContainer ? "border-blue-400" : "border-black/15 dark:border-white/20"} bg-white/40 dark:bg-white/5 backdrop-blur p-4 flex flex-col gap-3 transition-colors`}>
+    <section ref={setContainerRef} className={`min-h-[220px] rounded-lg border border-dashed ${(isOverContainer || isOver) ? "border-blue-400" : "border-black/15 dark:border-white/20"} bg-white/40 dark:bg-white/5 backdrop-blur p-4 flex flex-col gap-3 transition-colors`}>
       <div className="flex items-center justify-between">
         <h2 className="font-medium">Canvas</h2>
         <div className="flex items-center gap-2">
           <button className="text-sm rounded-md px-3 py-1.5 bg-black/5 dark:bg-white/10" type="button" onClick={onClear}>Clear</button>
         </div>
       </div>
-      <div ref={listRef} className="flex flex-wrap gap-2 items-center">
-        {blocks.length === 0 ? (
-          <p className="text-sm opacity-60">Drop items here…</p>
-        ) : (
-          blocks.map((b, i) => (
-            <Fragment key={b.id}>
-              {hover && hover.index === i && hover.edge === "left" ? (
-                <span className="w-1 h-6 bg-blue-500 rounded-full animate-pulse" />
-              ) : null}
-              <BlockChip block={b} onRemove={(id) => setBlocks((prev) => prev.filter((x) => x.id !== id))} />
-              {hover && hover.index === i && hover.edge === "right" ? (
-                <span className="w-1 h-6 bg-blue-500 rounded-full animate-pulse" />
-              ) : null}
-            </Fragment>
-          ))
-        )}
-      </div>
-      <div className="text-xs opacity-70 font-mono">{preview.source}</div>
+      <SortableContext items={blocks.map((b) => b.id)} strategy={horizontalListSortingStrategy}>
+        <div ref={listRef} className="flex flex-wrap gap-2 items-center">
+          {blocks.length === 0 ? (
+            <p className="text-sm opacity-60">Drop items here…</p>
+          ) : (
+            blocks.map((b) => (
+              <Fragment key={b.id}>
+                <BlockChip block={b} onRemove={(id) => setBlocks((prev) => prev.filter((x) => x.id !== id))} />
+              </Fragment>
+            ))
+          )}
+        </div>
+      </SortableContext>
+      {isDraggingChip ? (
+        <div
+          ref={setTrashRef}
+          className={`mt-3 ml-auto w-56 rounded-md border text-sm px-3 py-2 flex items-center justify-center transition-colors ${isOverTrash ? "bg-red-500/15 border-red-500 text-white" : "bg-red-500/10 border-red-300 text-white"}`}
+          style={{ backgroundImage: trashPattern }}
+        >
+          Drop here to remove
+        </div>
+      ) : null}
     </section>
   );
 }

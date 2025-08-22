@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { draggable } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
+import { useRef } from "react";
+import { useDraggable } from "@dnd-kit/core";
 import { Presets } from "@/lib/regex/presets";
 import { Blocks as B, Q } from "@/lib/regex/blocks";
 
@@ -27,40 +27,40 @@ const pastel = [
   "#E0F7FA", // cyan-50
 ];
 
+function DraggablePaletteItem({ id, label, bg }) {
+  const item = PALETTE_ITEMS.find((p) => p.id === id);
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: `palette-${id}`,
+    data: { type: "palette-item", id, label, bg, blocks: item ? item.data() : [] },
+  });
+  const style = {
+    opacity: isDragging ? 0 : 1,
+    cursor: isDragging ? "grabbing" : "grab",
+  };
+  return (
+    <button
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      data-id={id}
+      className="text-left rounded-md px-3 py-2 text-sm border border-black/10 dark:border-white/10 hover:scale-[1.02] active:scale-[0.98] transition text-slate-900"
+      style={{ backgroundColor: bg, ...style }}
+      type="button"
+    >
+      {label}
+    </button>
+  );
+}
+
 export default function Palette({ onLoadPreset }) {
   const containerRef = useRef(null);
-
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    const cleanups = Array.from(container.querySelectorAll("[data-draggable='true']")).map((el) =>
-      draggable({
-        element: el,
-        getInitialData: () => {
-          const id = el.getAttribute("data-id");
-          const item = PALETTE_ITEMS.find((p) => p.id === id);
-          return { type: "palette-item", id, blocks: item ? item.data() : [] };
-        },
-      })
-    );
-    return () => cleanups.forEach((fn) => fn());
-  }, []);
 
   return (
     <aside className="rounded-lg border border-black/10 dark:border-white/15 bg-white/60 dark:bg-white/5 backdrop-blur p-4 flex flex-col gap-4">
       <h2 className="font-medium">Palette</h2>
       <div ref={containerRef} className="grid grid-cols-2 gap-2">
         {PALETTE_ITEMS.map((item, idx) => (
-          <button
-            key={item.id}
-            data-draggable="true"
-            data-id={item.id}
-            className="text-left rounded-md px-3 py-2 text-sm border border-black/10 dark:border-white/10 hover:scale-[1.02] active:scale-[0.98] transition text-slate-900"
-            style={{ backgroundColor: pastel[idx % pastel.length] }}
-            type="button"
-          >
-            {item.label}
-          </button>
+          <DraggablePaletteItem key={item.id} id={item.id} label={item.label} bg={pastel[idx % pastel.length]} />
         ))}
       </div>
 
