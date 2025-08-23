@@ -4,59 +4,10 @@ import { useMemo, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@radix-ui/react-popover";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronDown, Search, FileText } from "lucide-react";
+import { TestData } from "@/lib/regex/testData";
 
-// Pre-defined test strings organized by category
-const TEST_STRINGS = {
-  "Email & URLs": [
-    "user@example.com",
-    "john.doe@company.org",
-    "test+tag@gmail.com",
-    "https://www.example.com",
-    "http://localhost:3000",
-    "ftp://files.example.org",
-    "mailto:contact@site.com"
-  ],
-  "Phone Numbers": [
-    "+1 (555) 123-4567",
-    "555-123-4567",
-    "(555) 123-4567",
-    "+44 20 7946 0958",
-    "555.123.4567",
-    "555 123 4567"
-  ],
-  "Credit Cards": [
-    "1234 5678 9012 3456",
-    "1234-5678-9012-3456",
-    "1234567890123456",
-    "4111 1111 1111 1111",
-    "5555 5555 5555 4444"
-  ],
-  "Dates & Times": [
-    "2024-01-15",
-    "01/15/2024",
-    "15-01-2024",
-    "2024/01/15",
-    "15.01.2024",
-    "2024-01-15T10:30:00Z"
-  ],
-  "IP Addresses": [
-    "192.168.1.1",
-    "10.0.0.1",
-    "172.16.0.1",
-    "127.0.0.1",
-    "8.8.8.8",
-    "2001:0db8:85a3:0000:0000:8a2e:0370:7334"
-  ],
-  "Common Patterns": [
-    "Hello World!",
-    "ABC123",
-    "user_123",
-    "test@123",
-    "password123",
-    "123-45-6789",
-    "A1B2C3D4"
-  ]
-};
+// Import test data from external file
+const TEST_STRINGS = TestData;
 
 export default function LiveTester({ regex, sample, setSample }) {
   const [isOpen, setIsOpen] = useState(false);
