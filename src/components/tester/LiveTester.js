@@ -13,6 +13,7 @@ export default function LiveTester({ regex, sample, setSample }) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
+  const [expandedItem, setExpandedItem] = useState(null);
 
   const re = useMemo(() => {
     try {
@@ -149,15 +150,24 @@ export default function LiveTester({ regex, sample, setSample }) {
                         {filteredStrings.map((testString, index) => (
                           <motion.div
                             key={`${testString}-${index}`}
-                            className="w-full text-left px-3 py-2.5 text-sm rounded-md hover:bg-accent/50 transition-colors group"
+                            className={`w-full text-left px-3 py-2.5 text-sm rounded-md transition-colors cursor-pointer ${
+                              expandedItem === `${testString}-${index}` 
+                                ? 'bg-accent/70' 
+                                : 'hover:bg-accent/50'
+                            }`}
                             initial={{ opacity: 0, y: -5 }}
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, y: -5 }}
                             transition={{ duration: 0.1, delay: index * 0.02 }}
+                            onClick={() => setExpandedItem(expandedItem === `${testString}-${index}` ? null : `${testString}-${index}`)}
                           >
                             <div className="flex items-center justify-between">
                               <span className="truncate">{testString}</span>
-                              <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <div className={`flex items-center gap-1 transition-opacity ${
+                                expandedItem === `${testString}-${index}` 
+                                  ? 'opacity-100' 
+                                  : 'opacity-0 group-hover:opacity-100'
+                              }`}>
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -165,6 +175,7 @@ export default function LiveTester({ regex, sample, setSample }) {
                                     setSample(prev => prev ? `${prev}\n${testString}` : testString);
                                     setIsOpen(false);
                                     setSearchQuery("");
+                                    setExpandedItem(null);
                                   }}
                                   className="px-2 py-1 text-xs border-1 border-blue-500 text-blue-600 rounded transition-colors hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-400"
                                   title="Add to current text"
@@ -178,6 +189,7 @@ export default function LiveTester({ regex, sample, setSample }) {
                                     setSample(testString);
                                     setIsOpen(false);
                                     setSearchQuery("");
+                                    setExpandedItem(null);
                                   }}
                                   className="px-2 py-1 text-xs bg-blue-500 hover:bg-blue-600 text-white rounded transition-colors"
                                   title="Replace current text"
