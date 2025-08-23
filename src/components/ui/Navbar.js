@@ -27,7 +27,7 @@ export default function Navbar() {
 
   return (
     <motion.div className="fixed inset-x-0 top-0 z-50" initial="hidden" animate="visible" variants={navVariants}>
-      <div className="mx-auto w-full max-w-6xl px-4 py-3">
+      <div className="mx-auto w-full max-w-[1200px] py-3">
         <motion.div
           className="flex items-center justify-between rounded-2xl border border-border bg-card/60 backdrop-blur-lg px-3 py-2"
           whileHover={{ scale: 1.01 }}
