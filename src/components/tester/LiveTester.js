@@ -257,7 +257,7 @@ export default function LiveTester({ regex, sample, setSample }) {
         </Popover>
         
         <span className="text-xs text-muted-foreground">
-          {filteredStrings.length} available
+          {Object.values(TEST_STRINGS).flat().length} total
         </span>
       </div>
 
