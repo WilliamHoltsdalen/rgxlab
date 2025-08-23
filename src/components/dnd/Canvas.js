@@ -305,12 +305,73 @@ export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAdd
     return mapList(tree);
   }
 
+  // Find a group's parent container id and the group's index within it
+  function findGroupInfo(tree, groupId) {
+    function walk(list, parentContainerId) {
+      for (let i = 0; i < (list || []).length; i++) {
+        const b = list[i];
+        if (b && b.kind === "group" && b.id === groupId) {
+          return { parentContainerId, indexInParent: i };
+        }
+        if (b && b.kind === "group") {
+          const res = walk(b.children || [], `group:${b.id}`);
+          if (res) return res;
+        }
+      }
+      return null;
+    }
+    return walk(tree, "root");
+  }
+
   function onMoveChip(id, containerId, delta) {
+    const dir = (delta || 0) < 0 ? -1 : 1;
     setBlocks((prev) => {
       const current = getChildren(prev, containerId);
       const idx = current.findIndex((x) => x.id === id);
       if (idx === -1) return prev;
-      const nextIndex = Math.max(0, Math.min(current.length - 1, idx + (delta || 0)));
+      const neighborIndex = idx + dir;
+      const neighbor = current[neighborIndex];
+
+      // 1) Enter neighboring group if it exists on that side
+      if (neighbor && neighbor.kind === "group") {
+        const movedBlock = current[idx];
+        const without = current.slice();
+        without.splice(idx, 1);
+        let nextTree = setChildren(prev, containerId, without);
+        const targetContainerId = `group:${neighbor.id}`;
+        const targetChildren = getChildren(nextTree, targetContainerId) || [];
+        const insertAtStart = dir > 0;
+        const nextTarget = insertAtStart ? [movedBlock, ...targetChildren] : [...targetChildren, movedBlock];
+        nextTree = setChildren(nextTree, targetContainerId, nextTarget);
+        return nextTree;
+      }
+
+      // 2) If inside a group and moving past the group's edge, exit the group
+      if (typeof containerId === "string" && containerId.startsWith("group:")) {
+        const childrenLen = current.length;
+        const atLeftEdge = idx === 0 && dir < 0;
+        const atRightEdge = idx === childrenLen - 1 && dir > 0;
+        if (atLeftEdge || atRightEdge) {
+          const groupId = containerId.slice("group:".length);
+          const info = findGroupInfo(prev, groupId);
+          if (info) {
+            const movedBlock = current[idx];
+            const without = current.slice();
+            without.splice(idx, 1);
+            let nextTree = setChildren(prev, containerId, without);
+            const parentChildren = getChildren(nextTree, info.parentContainerId) || [];
+            const groupIndex = parentChildren.findIndex((x) => x.id === groupId);
+            const insertIndex = atLeftEdge ? Math.max(0, groupIndex) : Math.min(parentChildren.length, groupIndex + 1);
+            const nextParent = parentChildren.slice();
+            nextParent.splice(insertIndex, 0, movedBlock);
+            nextTree = setChildren(nextTree, info.parentContainerId, nextParent);
+            return nextTree;
+          }
+        }
+      }
+
+      // 3) Default: simple intra-container move
+      const nextIndex = Math.max(0, Math.min(current.length - 1, idx + dir));
       if (nextIndex === idx) return prev;
       const moved = arrayMove(current, idx, nextIndex);
       return setChildren(prev, containerId, moved);
