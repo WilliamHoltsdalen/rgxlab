@@ -39,16 +39,14 @@ export function buildRegex(language, blocks, options = {}) {
       case "choice": {
         const openParen = "(?:";
         const optionResults = [];
-        let optionStart = absoluteStart + openParen.length;
+        const optionStart = absoluteStart + openParen.length;
         
         for (let i = 0; i < (block.options ?? []).length; i++) {
           const option = block.options[i] ?? [];
           const optionContent = option.map(child => processBlock(child, optionStart)).join("");
           optionResults.push(optionContent);
-          optionStart += optionContent.length;
-          if (i < (block.options?.length ?? 0) - 1) {
-            optionStart += 1; // Account for the "|" separator
-          }
+          // Do not increment optionStart; all options start at the same position
+          // The "|" separator does not affect option positions
         }
         
         const opts = optionResults.join("|");
@@ -166,5 +164,7 @@ function emitBlock(language, caps, block) {
       return "";
   }
 }
+
+export { quantToString };
 
 
