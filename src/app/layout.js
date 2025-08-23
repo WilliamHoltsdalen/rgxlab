@@ -45,7 +45,7 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased pt-20`}>
+      <body className={`${geistSans.variable} ${geistMono.variable} antialiased pt-15`}>
         <ThemeProviderClient>
           <Navbar />
           {children}

@@ -2,10 +2,10 @@
 
 import { useMemo, useRef, useState, useEffect, Fragment } from "react";
 import { useDroppable, useDndMonitor } from "@dnd-kit/core";
-import { useSortable, SortableContext, horizontalListSortingStrategy } from "@dnd-kit/sortable";
+import { useSortable, SortableContext, horizontalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Blocks as B } from "@/lib/regex/blocks";
-import { Trash2 } from "lucide-react";
+import { Trash2, ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -19,7 +19,7 @@ function flash(el) {
   el.classList.add("flash-once");
 }
 
-function LeafChip({ block, containerId, setBlocks }) {
+function LeafChip({ block, containerId, setBlocks, isActive, onToggle, onMove, onRemove, canToggle }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: block.id, data: { type: "canvas-item", containerId } });
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -36,6 +36,8 @@ function LeafChip({ block, containerId, setBlocks }) {
       case "whitespace": return "#F3E5F5";
       case "any": return "#FCE4EC";
       case "group": return "#E0F7FA";
+      case "start": return "#E3F2FD";
+      case "end": return "#E8F5E9";
       default: return "#ECEFF1";
     }
   }, [block.kind]);
@@ -45,15 +47,20 @@ function LeafChip({ block, containerId, setBlocks }) {
     const clamped = Math.max(40, Math.min(80, approx));
     return clamped;
   }, [block.value]);
+  const minWidthClass = isActive ? " min-w-[112px]" : "";
   return (
-    <span
+    <div
       ref={setNodeRef}
       {...attributes}
       {...listeners}
-      className="canvas-chip relative group rounded-md px-3 py-2 pr-7 text-sm border border-black/10 dark:border-white/10 text-slate-800 shadow-sm hover:shadow transition-transform duration-150 will-change-transform select-none"
+      className={`canvas-chip relative group rounded-md px-3 py-2 pr-7 text-sm border border-black/10 dark:border-white/10 text-slate-800 shadow-sm hover:shadow transition-transform duration-150 will-change-transform select-none${minWidthClass}`}
       style={{ backgroundColor: color, ...style }}
       data-id={block.id}
       data-container-id={containerId}
+      role="button"
+      tabIndex={0}
+      onClick={(e) => { e.stopPropagation(); if (!canToggle) return; if (typeof onToggle === "function") onToggle(block.id); }}
+      onKeyDown={(e) => { if (!canToggle) return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (typeof onToggle === "function") onToggle(block.id); } }}
     >
       {block.kind === "literal" ? (
         <>
@@ -90,11 +97,51 @@ function LeafChip({ block, containerId, setBlocks }) {
       ) : (
         block.kind
       )}
-    </span>
+      {isActive ? (
+        <>
+          <div className="pointer-events-none absolute inset-0 rounded-md bg-slate-200/60 dark:bg-slate-900/40 backdrop-blur-sm z-10" />
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-between gap-1 px-1 z-20">
+          <span className="pointer-events-auto">
+            <button
+              type="button"
+              aria-label="Move left"
+              title="Move left"
+              className="rounded-sm bg-background border border-border p-1 shadow"
+              onClick={(e) => { e.stopPropagation(); if (typeof onMove === "function") onMove(block.id, containerId, -1); }}
+            >
+              <ChevronLeft size={14} className="text-foreground" aria-hidden="true" />
+            </button>
+          </span>
+          <span className="pointer-events-auto">
+            <button
+              type="button"
+              aria-label="Remove"
+              title="Remove"
+              className="rounded-sm bg-background border border-border p-1 shadow"
+              onClick={(e) => { e.stopPropagation(); if (typeof onRemove === "function") onRemove(block.id, containerId); }}
+            >
+              <Trash2 size={14} className="text-foreground" aria-hidden="true" />
+            </button>
+          </span>
+          <span className="pointer-events-auto">
+            <button
+              type="button"
+              aria-label="Move right"
+              title="Move right"
+              className="rounded-sm bg-background border border-border p-1 shadow"
+              onClick={(e) => { e.stopPropagation(); if (typeof onMove === "function") onMove(block.id, containerId, 1); }}
+            >
+              <ChevronRight size={14} className="text-foreground" aria-hidden="true" />
+            </button>
+          </span>
+          </div>
+        </>
+      ) : null}
+    </div>
   );
 }
 
-function GroupChip({ block, parentContainerId, setBlocks }) {
+function GroupChip({ block, parentContainerId, setBlocks, activeChipId, onToggle, onMove, onRemove, canToggle }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: block.id, data: { type: "canvas-item", containerId: parentContainerId } });
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -107,15 +154,21 @@ function GroupChip({ block, parentContainerId, setBlocks }) {
   const innerContainerId = `group-container:${block.id}`;
   const { setNodeRef: setInnerRef, isOver: isOverInner } = useDroppable({ id: innerContainerId });
   const children = Array.isArray(block.children) ? block.children : [];
+  const isActive = activeChipId === block.id;
+  const minWidthClass = isActive ? " min-w-[112px]" : "";
   return (
     <div
       ref={setNodeRef}
       {...attributes}
       {...listeners}
-      className="relative rounded-md px-3 py-2 text-sm border border-black/10 dark:border-white/10 text-slate-800 shadow-sm hover:shadow transition-transform duration-150 will-change-transform select-none"
+      className={`relative rounded-md px-3 py-2 text-sm border border-black/10 dark:border-white/10 text-slate-800 shadow-sm hover:shadow transition-transform duration-150 will-change-transform select-none${minWidthClass}`}
       style={{ backgroundColor: color, ...style }}
       data-id={block.id}
       data-container-id={parentContainerId}
+      role="button"
+      tabIndex={0}
+      onClick={(e) => { e.stopPropagation(); if (!canToggle) return; if (typeof onToggle === "function") onToggle(block.id); }}
+      onKeyDown={(e) => { if (!canToggle) return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (typeof onToggle === "function") onToggle(block.id); } }}
     >
       <div className="opacity-70 text-xs mb-1">group</div>
       <SortableContext items={children.map((c) => c.id)} strategy={horizontalListSortingStrategy}>
@@ -129,24 +182,66 @@ function GroupChip({ block, parentContainerId, setBlocks }) {
             children.map((child) => (
               <span key={child.id} className="inline-flex">
                 {child.kind === "group" ? (
-                  <GroupChip block={child} parentContainerId={`group:${block.id}`} setBlocks={setBlocks} />
+                  <GroupChip block={child} parentContainerId={`group:${block.id}`} setBlocks={setBlocks} activeChipId={activeChipId} onToggle={onToggle} onMove={onMove} onRemove={onRemove} canToggle={canToggle} />
                 ) : (
-                  <LeafChip block={child} containerId={`group:${block.id}`} setBlocks={setBlocks} />
+                  <LeafChip block={child} containerId={`group:${block.id}`} setBlocks={setBlocks} isActive={activeChipId === child.id} onToggle={onToggle} onMove={onMove} onRemove={onRemove} canToggle={canToggle} />
                 )}
               </span>
             ))
           )}
         </div>
       </SortableContext>
+      {isActive ? (
+        <>
+          <div className="pointer-events-none absolute inset-0 rounded-md bg-slate-200/60 dark:bg-slate-900/40 backdrop-blur-sm z-10" />
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-between gap-1 px-1 z-20">
+          <span className="pointer-events-auto">
+            <button
+              type="button"
+              aria-label="Move left"
+              title="Move left"
+              className="rounded-sm bg-background border border-border p-1 shadow"
+              onClick={(e) => { e.stopPropagation(); if (typeof onMove === "function") onMove(block.id, parentContainerId, -1); }}
+            >
+              <ChevronLeft size={14} className="text-foreground" aria-hidden="true" />
+            </button>
+          </span>
+          <span className="pointer-events-auto">
+            <button
+              type="button"
+              aria-label="Remove"
+              title="Remove"
+              className="rounded-sm bg-background border border-border p-1 shadow"
+              onClick={(e) => { e.stopPropagation(); if (typeof onRemove === "function") onRemove(block.id, parentContainerId); }}
+            >
+              <Trash2 size={14} className="text-foreground" aria-hidden="true" />
+            </button>
+          </span>
+          <span className="pointer-events-auto">
+            <button
+              type="button"
+              aria-label="Move right"
+              title="Move right"
+              className="rounded-sm bg-background border border-border p-1 shadow"
+              onClick={(e) => { e.stopPropagation(); if (typeof onMove === "function") onMove(block.id, parentContainerId, 1); }}
+            >
+              <ChevronRight size={14} className="text-foreground" aria-hidden="true" />
+            </button>
+          </span>
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }
 
-export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAddBlocks, onClear }) {
+export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAddBlocks, onClear, canToggleOverlay = false }) {
   const listRef = useRef(null);
   const [isOverContainer, setIsOverContainer] = useState(false);
   const [isDraggingChip, setIsDraggingChip] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [activeChipId, setActiveChipId] = useState(null);
+  const autoDismissTimerRef = useRef(null);
 
   useDndMonitor({
     onDragStart({ active }) {
@@ -174,6 +269,150 @@ export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAdd
     ? 'repeating-linear-gradient(45deg, rgba(239,68,68,0.16) 0, rgba(239,68,68,0.16) 8px, rgba(239,68,68,0.28) 8px, rgba(239,68,68,0.28) 16px)'
     : 'repeating-linear-gradient(45deg, rgba(239,68,68,0.10) 0, rgba(239,68,68,0.10) 8px, rgba(239,68,68,0.18) 8px, rgba(239,68,68,0.18) 16px)';
 
+  // Helpers for local move/remove actions without dragging (used by mobile overlay)
+  function getChildren(tree, containerId) {
+    if (!containerId || containerId === "root") return tree;
+    if (!containerId.startsWith("group:")) return tree;
+    const targetId = containerId.slice("group:".length);
+    function walk(list) {
+      for (const b of list) {
+        if (b.kind === "group" && b.id === targetId) return b.children || [];
+        if (b.kind === "group") {
+          const found = walk(b.children || []);
+          if (found) return found;
+        }
+      }
+      return null;
+    }
+    return walk(tree) ?? [];
+  }
+
+  function setChildren(tree, containerId, children) {
+    if (!containerId || containerId === "root") return children;
+    if (!containerId.startsWith("group:")) return tree;
+    const targetId = containerId.slice("group:".length);
+    function mapList(list) {
+      return (list || []).map((b) => {
+        if (b.kind === "group" && b.id === targetId) {
+          return { ...b, children };
+        }
+        if (b.kind === "group") {
+          return { ...b, children: mapList(b.children || []) };
+        }
+        return b;
+      });
+    }
+    return mapList(tree);
+  }
+
+  // Find a group's parent container id and the group's index within it
+  function findGroupInfo(tree, groupId) {
+    function walk(list, parentContainerId) {
+      for (let i = 0; i < (list || []).length; i++) {
+        const b = list[i];
+        if (b && b.kind === "group" && b.id === groupId) {
+          return { parentContainerId, indexInParent: i };
+        }
+        if (b && b.kind === "group") {
+          const res = walk(b.children || [], `group:${b.id}`);
+          if (res) return res;
+        }
+      }
+      return null;
+    }
+    return walk(tree, "root");
+  }
+
+  function onMoveChip(id, containerId, delta) {
+    const dir = (delta || 0) < 0 ? -1 : 1;
+    setBlocks((prev) => {
+      const current = getChildren(prev, containerId);
+      const idx = current.findIndex((x) => x.id === id);
+      if (idx === -1) return prev;
+      const neighborIndex = idx + dir;
+      const neighbor = current[neighborIndex];
+
+      // 1) Enter neighboring group if it exists on that side
+      if (neighbor && neighbor.kind === "group") {
+        const movedBlock = current[idx];
+        const without = current.slice();
+        without.splice(idx, 1);
+        let nextTree = setChildren(prev, containerId, without);
+        const targetContainerId = `group:${neighbor.id}`;
+        const targetChildren = getChildren(nextTree, targetContainerId) || [];
+        const insertAtStart = dir > 0;
+        const nextTarget = insertAtStart ? [movedBlock, ...targetChildren] : [...targetChildren, movedBlock];
+        nextTree = setChildren(nextTree, targetContainerId, nextTarget);
+        return nextTree;
+      }
+
+      // 2) If inside a group and moving past the group's edge, exit the group
+      if (typeof containerId === "string" && containerId.startsWith("group:")) {
+        const childrenLen = current.length;
+        const atLeftEdge = idx === 0 && dir < 0;
+        const atRightEdge = idx === childrenLen - 1 && dir > 0;
+        if (atLeftEdge || atRightEdge) {
+          const groupId = containerId.slice("group:".length);
+          const info = findGroupInfo(prev, groupId);
+          if (info) {
+            const movedBlock = current[idx];
+            const without = current.slice();
+            without.splice(idx, 1);
+            let nextTree = setChildren(prev, containerId, without);
+            const parentChildren = getChildren(nextTree, info.parentContainerId) || [];
+            const groupIndex = parentChildren.findIndex((x) => x.id === groupId);
+            const insertIndex = atLeftEdge ? Math.max(0, groupIndex) : Math.min(parentChildren.length, groupIndex + 1);
+            const nextParent = parentChildren.slice();
+            nextParent.splice(insertIndex, 0, movedBlock);
+            nextTree = setChildren(nextTree, info.parentContainerId, nextParent);
+            return nextTree;
+          }
+        }
+      }
+
+      // 3) Default: simple intra-container move
+      const nextIndex = Math.max(0, Math.min(current.length - 1, idx + dir));
+      if (nextIndex === idx) return prev;
+      const moved = arrayMove(current, idx, nextIndex);
+      return setChildren(prev, containerId, moved);
+    });
+  }
+
+  function onRemoveChip(id, containerId) {
+    setBlocks((prev) => {
+      const current = getChildren(prev, containerId);
+      const idx = current.findIndex((x) => x.id === id);
+      if (idx === -1) return prev;
+      const next = current.slice();
+      next.splice(idx, 1);
+      return setChildren(prev, containerId, next);
+    });
+    setActiveChipId((prev) => (prev === id ? null : prev));
+  }
+
+  // Auto-dismiss overlay after 2s of inactivity
+  useEffect(() => {
+    if (!activeChipId) {
+      if (autoDismissTimerRef.current) {
+        clearTimeout(autoDismissTimerRef.current);
+        autoDismissTimerRef.current = null;
+      }
+      return;
+    }
+    if (autoDismissTimerRef.current) {
+      clearTimeout(autoDismissTimerRef.current);
+    }
+    autoDismissTimerRef.current = setTimeout(() => {
+      setActiveChipId(null);
+    }, 3000);
+    return () => {
+      if (autoDismissTimerRef.current) {
+        clearTimeout(autoDismissTimerRef.current);
+        autoDismissTimerRef.current = null;
+      }
+    };
+  }, [activeChipId]);
+
   return (
     <section ref={setContainerRef} className={`min-h-[220px] rounded-lg border border-dashed ${(isOverContainer || isOver) ? "border-blue-400" : "border-border"} bg-white/40 dark:bg-white/5 backdrop-blur p-4 flex flex-col gap-3 transition-colors`}>
       <div className="flex items-center justify-between">
@@ -194,16 +433,16 @@ export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAdd
         </div>
       </div>
       <SortableContext items={blocks.map((b) => b.id)} strategy={horizontalListSortingStrategy}>
-        <div ref={listRef} className="flex flex-wrap gap-2 items-center">
+        <div ref={listRef} className="flex flex-wrap gap-2 items-center" onClick={() => setActiveChipId(null)}>
           {blocks.length === 0 ? (
             <p className="text-sm opacity-60">Drop items here…</p>
           ) : (
             blocks.map((b) => (
               <span key={b.id} className="inline-flex">
                 {b.kind === "group" ? (
-                  <GroupChip block={b} parentContainerId="root" setBlocks={setBlocks} />
+                  <GroupChip block={b} parentContainerId="root" setBlocks={setBlocks} activeChipId={activeChipId} onToggle={(id) => setActiveChipId((prev) => prev === id ? null : id)} onMove={onMoveChip} onRemove={onRemoveChip} canToggle={canToggleOverlay} />
                 ) : (
-                  <LeafChip block={b} containerId="root" setBlocks={setBlocks} />
+                  <LeafChip block={b} containerId="root" setBlocks={setBlocks} isActive={activeChipId === b.id} onToggle={(id) => setActiveChipId((prev) => prev === id ? null : id)} onMove={onMoveChip} onRemove={onRemoveChip} canToggle={canToggleOverlay} />
                 )}
               </span>
             ))

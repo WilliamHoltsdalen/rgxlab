@@ -110,7 +110,8 @@ export default function RegexBuilderApp() {
   }, []);
 
   const onAddBlocks = useCallback((newBlocks) => {
-    setBlocks((prev) => [...prev, ...newBlocks]);
+    // Ensure unique ids when adding from palette taps or other sources
+    setBlocks((prev) => [...prev, ...rekeyBlocks(newBlocks)]);
   }, []);
 
   const onClear = useCallback(() => setBlocks([]), []);
@@ -384,6 +385,8 @@ export default function RegexBuilderApp() {
       case "whitespace": return "#F3E5F5";
       case "any": return "#FCE4EC";
       case "group": return "#E0F7FA";
+      case "start": return "#E3F2FD";
+      case "end": return "#E8F5E9";
       default: return "#ECEFF1";
     }
   }
@@ -439,7 +442,7 @@ export default function RegexBuilderApp() {
           }]}
         >
           <div className="grid grid-cols-1 md:grid-cols-[300px_1fr] gap-6 items-start">
-            <Palette onReplacePreset={onLoadPreset} onAppendPreset={onAppendPreset} language={language} currentRegex={effectiveRegex} />
+            <Palette onReplacePreset={onLoadPreset} onAppendPreset={onAppendPreset} onAddBlocks={(b) => { markBuilderOrigin(); onAddBlocks(b); }} language={language} currentRegex={effectiveRegex} />
             <div className="flex flex-col gap-6">
               <Canvas
                 blocks={blocks}
@@ -448,6 +451,8 @@ export default function RegexBuilderApp() {
                 setBlocks={(updater) => { markBuilderOrigin(); setBlocks(updater); }}
                 onAddBlocks={(b) => { markBuilderOrigin(); onAddBlocks(b); }}
                 onClear={() => { markBuilderOrigin(); onClear(); }}
+                // Only allow chip overlay on touch devices
+                canToggleOverlay={typeof window !== "undefined" && ((window.matchMedia && window.matchMedia("(pointer: coarse)").matches) || ("ontouchstart" in window) || (navigator && navigator.maxTouchPoints > 0))}
               />
               <OutputControls
                 regex={effectiveRegex}
