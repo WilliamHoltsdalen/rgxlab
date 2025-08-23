@@ -20,8 +20,6 @@ const PALETTE_ITEMS = [
   { id: "choice", label: "Choice |", data: () => [B.choice([[]])] },
   { id: "start", label: "Start ^", data: () => [B.start()] },
   { id: "end", label: "End $", data: () => [B.end()] },
-  { id: "oneOrMore", label: "Quant +", data: () => [B.withQuant(B.word(), Q.oneOrMore())] },
-  { id: "optional", label: "Quant ?", data: () => [B.withQuant(B.word(), Q.optional())] },
 ];
 
 const pastel = [

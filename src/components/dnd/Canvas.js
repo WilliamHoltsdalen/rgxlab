@@ -19,7 +19,7 @@ function flash(el) {
   el.classList.add("flash-once");
 }
 
-function LeafChip({ block, containerId, setBlocks, isActive, onToggle, onMove, onRemove, canToggle, setQuantTarget, canHaveQuantifier, onHoverBlock }) {
+function LeafChip({ block, containerId, setBlocks, isActive, onToggle, onMove, onRemove, canToggle, setQuantTarget, canHaveQuantifier, onHoverBlock, activeChipId }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: block.id, data: { type: "canvas-item", containerId } });
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -221,6 +221,7 @@ function LeafChip({ block, containerId, setBlocks, isActive, onToggle, onMove, o
                         setQuantTarget={setQuantTarget}
                         canHaveQuantifier={canHaveQuantifier}
                         onHoverBlock={onHoverBlock}
+                        activeChipId={activeChipId}
                       />
                       {optionIndex < (block.options?.length || 0) - 1 && (
                         <span className="text-xs opacity-70">|</span>
@@ -411,7 +412,7 @@ function GroupChip({ block, parentContainerId, setBlocks, activeChipId, onToggle
                 {child.kind === "group" ? (
                   <GroupChip block={child} parentContainerId={`group:${block.id}`} setBlocks={setBlocks} activeChipId={activeChipId} onToggle={onToggle} onMove={onMove} onRemove={onRemove} canToggle={canToggle} setQuantTarget={setQuantTarget} canHaveQuantifier={canHaveQuantifier} onHoverBlock={onHoverBlock} />
                 ) : (
-                  <LeafChip block={child} containerId={`group:${block.id}`} setBlocks={setBlocks} isActive={activeChipId === child.id} onToggle={onToggle} onMove={onMove} onRemove={onRemove} canToggle={canToggle} setQuantTarget={setQuantTarget} canHaveQuantifier={canHaveQuantifier} onHoverBlock={onHoverBlock} />
+                  <LeafChip block={child} containerId={`group:${block.id}`} setBlocks={setBlocks} isActive={activeChipId === child.id} onToggle={onToggle} onMove={onMove} onRemove={onRemove} canToggle={canToggle} setQuantTarget={setQuantTarget} canHaveQuantifier={canHaveQuantifier} onHoverBlock={onHoverBlock} activeChipId={activeChipId} />
                 )}
               </span>
             ))
@@ -475,6 +476,7 @@ function ChoiceOptionContainer({
   setQuantTarget,
   canHaveQuantifier,
   onHoverBlock,
+  activeChipId,
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: droppableId });
   const items = Array.isArray(blocks) ? blocks : [];
@@ -492,9 +494,9 @@ function ChoiceOptionContainer({
           items.map((child) => (
             <span key={child.id} className="inline-flex">
               {child.kind === "group" ? (
-                <GroupChip block={child} parentContainerId={containerId} setBlocks={setBlocks} activeChipId={null} onToggle={onToggle} onMove={onMove} onRemove={onRemove} canToggle={canToggle} setQuantTarget={setQuantTarget} canHaveQuantifier={canHaveQuantifier} onHoverBlock={onHoverBlock} />
+                <GroupChip block={child} parentContainerId={containerId} setBlocks={setBlocks} activeChipId={activeChipId} onToggle={onToggle} onMove={onMove} onRemove={onRemove} canToggle={canToggle} setQuantTarget={setQuantTarget} canHaveQuantifier={canHaveQuantifier} onHoverBlock={onHoverBlock} />
               ) : (
-                <LeafChip block={child} containerId={containerId} setBlocks={setBlocks} isActive={false} onToggle={onToggle} onMove={onMove} onRemove={onRemove} canToggle={canToggle} setQuantTarget={setQuantTarget} canHaveQuantifier={canHaveQuantifier} onHoverBlock={onHoverBlock} />
+                <LeafChip block={child} containerId={containerId} setBlocks={setBlocks} isActive={activeChipId === child.id} onToggle={onToggle} onMove={onMove} onRemove={onRemove} canToggle={canToggle} setQuantTarget={setQuantTarget} canHaveQuantifier={canHaveQuantifier} onHoverBlock={onHoverBlock} activeChipId={activeChipId} />
               )}
             </span>
           ))
@@ -645,11 +647,41 @@ export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAdd
       for (let i = 0; i < (list || []).length; i++) {
         const b = list[i];
         if (b && b.kind === "group" && b.id === groupId) {
-          return { parentContainerId, indexInParent: i };
+          return { parentContainerId, indexInParent: i, containerId: groupId };
         }
         if (b && b.kind === "group") {
           const res = walk(b.children || [], `group:${b.id}`);
           if (res) return res;
+        }
+        if (b && b.kind === "choice") {
+          for (let j = 0; j < (b.options || []).length; j++) {
+            const res = walk(b.options[j] || [], `choice:${b.id}:${j}`);
+            if (res) return res;
+          }
+        }
+      }
+      return null;
+    }
+    return walk(tree, "root");
+  }
+
+  // Find a choice's parent container id and the choice's index within it
+  function findChoiceInfo(tree, choiceId) {
+    function walk(list, parentContainerId) {
+      for (let i = 0; i < (list || []).length; i++) {
+        const b = list[i];
+        if (b && b.kind === "choice" && b.id === choiceId) {
+          return { parentContainerId, indexInParent: i, containerId: choiceId };
+        }
+        if (b && b.kind === "group") {
+          const res = walk(b.children || [], `group:${b.id}`);
+          if (res) return res;
+        }
+        if (b && b.kind === "choice") {
+          for (let j = 0; j < (b.options || []).length; j++) {
+            const res = walk(b.options[j] || [], `choice:${b.id}:${j}`);
+            if (res) return res;
+          }
         }
       }
       return null;
@@ -666,39 +698,57 @@ export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAdd
       const neighborIndex = idx + dir;
       const neighbor = current[neighborIndex];
 
-      // 1) Enter neighboring group if it exists on that side
-      if (neighbor && neighbor.kind === "group") {
+      // 1) Enter neighboring group or choice if it exists on that side
+      if (neighbor && (neighbor.kind === "group" || neighbor.kind === "choice")) {
         const movedBlock = current[idx];
         const without = current.slice();
         without.splice(idx, 1);
         let nextTree = setChildren(prev, containerId, without);
-        const targetContainerId = `group:${neighbor.id}`;
-        const targetChildren = getChildren(nextTree, targetContainerId) || [];
-        const insertAtStart = dir > 0;
-        const nextTarget = insertAtStart ? [movedBlock, ...targetChildren] : [...targetChildren, movedBlock];
-        nextTree = setChildren(nextTree, targetContainerId, nextTarget);
+        
+        if (neighbor.kind === "group") {
+          const targetContainerId = `group:${neighbor.id}`;
+          const targetChildren = getChildren(nextTree, targetContainerId) || [];
+          const insertAtStart = dir > 0;
+          const nextTarget = insertAtStart ? [movedBlock, ...targetChildren] : [...targetChildren, movedBlock];
+          nextTree = setChildren(nextTree, targetContainerId, nextTarget);
+        } else if (neighbor.kind === "choice") {
+          // For choice blocks, find the first option and insert there
+          const targetContainerId = `choice:${neighbor.id}:0`;
+          const targetChildren = getChildren(nextTree, targetContainerId) || [];
+          const insertAtStart = dir > 0;
+          const nextTarget = insertAtStart ? [movedBlock, ...targetChildren] : [...targetChildren, movedBlock];
+          nextTree = setChildren(nextTree, targetContainerId, nextTarget);
+        }
+        
         return nextTree;
       }
 
-      // 2) If inside a group and moving past the group's edge, exit the group
-      if (typeof containerId === "string" && containerId.startsWith("group:")) {
+      // 2) If inside a group or choice and moving past its edge, exit the container
+      if (typeof containerId === "string" && (containerId.startsWith("group:") || containerId.startsWith("choice:"))) {
         const childrenLen = current.length;
         const atLeftEdge = idx === 0 && dir < 0;
         const atRightEdge = idx === childrenLen - 1 && dir > 0;
         if (atLeftEdge || atRightEdge) {
-          const groupId = containerId.slice("group:".length);
-          const info = findGroupInfo(prev, groupId);
-          if (info) {
+          let containerInfo;
+          if (containerId.startsWith("group:")) {
+            const groupId = containerId.slice("group:".length);
+            containerInfo = findGroupInfo(prev, groupId);
+          } else if (containerId.startsWith("choice:")) {
+            const [, choiceId, optionIndex] = containerId.split(":");
+            containerInfo = findChoiceInfo(prev, choiceId);
+          }
+          
+          if (containerInfo) {
             const movedBlock = current[idx];
             const without = current.slice();
             without.splice(idx, 1);
             let nextTree = setChildren(prev, containerId, without);
-            const parentChildren = getChildren(nextTree, info.parentContainerId) || [];
-            const groupIndex = parentChildren.findIndex((x) => x.id === groupId);
-            const insertIndex = atLeftEdge ? Math.max(0, groupIndex) : Math.min(parentChildren.length, groupIndex + 1);
+            const parentChildren = getChildren(nextTree, containerInfo.parentContainerId) || [];
+            const containerIndex = parentChildren.findIndex((x) => x.id === containerInfo.containerId);
+            const insertIndex = atLeftEdge ? Math.max(0, containerIndex) : Math.min(parentChildren.length, containerIndex + 1);
             const nextParent = parentChildren.slice();
             nextParent.splice(insertIndex, 0, movedBlock);
-            nextTree = setChildren(nextTree, info.parentContainerId, nextParent);
+            nextTree = setChildren(nextTree, containerInfo.parentContainerId, nextParent);
             return nextTree;
           }
         }
@@ -776,7 +826,7 @@ export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAdd
                 {b.kind === "group" ? (
                   <GroupChip block={b} parentContainerId="root" setBlocks={setBlocks} activeChipId={activeChipId} onToggle={(id) => setActiveChipId((prev) => prev === id ? null : id)} onMove={onMoveChip} onRemove={onRemoveChip} canToggle={canToggleOverlay} setQuantTarget={setQuantTarget} canHaveQuantifier={canHaveQuantifier} onHoverBlock={onHoverBlock} />
                 ) : (
-                  <LeafChip block={b} containerId="root" setBlocks={setBlocks} isActive={activeChipId === b.id} onToggle={(id) => setActiveChipId((prev) => prev === id ? null : id)} onMove={onMoveChip} onRemove={onRemoveChip} canToggle={canToggleOverlay} setQuantTarget={setQuantTarget} canHaveQuantifier={canHaveQuantifier} onHoverBlock={onHoverBlock} />
+                  <LeafChip block={b} containerId="root" setBlocks={setBlocks} isActive={activeChipId === b.id} onToggle={(id) => setActiveChipId((prev) => prev === id ? null : id)} onMove={onMoveChip} onRemove={onRemoveChip} canToggle={canToggleOverlay} setQuantTarget={setQuantTarget} canHaveQuantifier={canHaveQuantifier} onHoverBlock={onHoverBlock} activeChipId={activeChipId} />
                 )}
               </span>
             ))
