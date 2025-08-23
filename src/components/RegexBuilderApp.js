@@ -6,6 +6,7 @@ import Canvas from "./dnd/Canvas";
 import LiveTester from "./tester/LiveTester";
 import OutputControls from "./tester/OutputControls";
 import Image from "next/image";
+import FlagsMenu from "@/components/FlagsMenu";
 import { Presets } from "@/lib/regex/presets";
 import { buildRegex } from "@/lib/regex/builder";
 import { parseRegexToBlocks } from "@/lib/regex/parser";
@@ -146,7 +147,7 @@ export default function RegexBuilderApp() {
       const rect = c?.rect?.current || c?.rect;
       if (!rect) return false;
       // Keep container surfaces always available
-      if (typeof id === "string" && (id === "canvas-container" || id.startsWith("group-container:"))) {
+      if (typeof id === "string" && (id === "canvas-container" || id.startsWith("group-container:") || id === "palette-area")) {
         return true;
       }
       // Apply trash proximity threshold
@@ -276,6 +277,11 @@ export default function RegexBuilderApp() {
     const activeData = active.data?.current;
     const overData = over.data?.current;
 
+    // Dropped over palette: cancel insertion for palette items
+    if (activeData?.type === "palette-item" && over.id === "palette-area") {
+      return;
+    }
+
     // Deleting by dropping into trash
     if (activeData?.type === "canvas-item" && over.id === "trash") {
       const sourceContainer = activeData.containerId || "root";
@@ -384,29 +390,7 @@ export default function RegexBuilderApp() {
 
   return (
     <div className="w-full max-w-[1200px] mx-auto flex flex-col gap-6">
-      <header className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2" />
-        <div className="flex items-center gap-3">
-          <select
-            aria-label="Language"
-            className="rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground"
-            value={language}
-            onChange={(e) => { markBuilderOrigin(); setLanguage(e.target.value); }}
-          >
-            {LANGUAGES.map((l) => (
-              <option key={l.id} value={l.id}>{l.label}</option>
-            ))}
-          </select>
-          <div className="flex items-center gap-2 text-sm">
-            {(["i", "m", "s", "u", "g", "y"]).map((k) => (
-              <label key={k} className="flex items-center gap-1 text-foreground">
-                <input type="checkbox" checked={Boolean(flags[k])} onChange={(e) => { markBuilderOrigin(); setFlags((f) => ({ ...f, [k]: e.target.checked })); }} />
-                <span>{k}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-      </header>
+      <header className="flex items-center justify-between gap-4" />
 
       {isClient ? (
         <DndContext
@@ -416,6 +400,7 @@ export default function RegexBuilderApp() {
           onDragOver={(event) => {
             const { active, over } = event;
             if (!active || !over) { setHoverTarget(null); return; }
+            if (over.id === "palette-area") { setHoverTarget(null); return; }
             const activeData = active.data?.current;
             const overData = over.data?.current;
             let targetContainer = "root";
@@ -455,7 +440,27 @@ export default function RegexBuilderApp() {
         >
           <div className="grid grid-cols-1 md:grid-cols-[300px_1fr] gap-6 items-start">
             <Palette onReplacePreset={onLoadPreset} onAppendPreset={onAppendPreset} language={language} currentRegex={effectiveRegex} />
-            <Canvas blocks={blocks} hoverTarget={hoverTarget} dragRect={dragRect} setBlocks={(updater) => { markBuilderOrigin(); setBlocks(updater); }} onAddBlocks={(b) => { markBuilderOrigin(); onAddBlocks(b); }} onClear={() => { markBuilderOrigin(); onClear(); }} />
+            <div className="flex flex-col gap-6">
+              <Canvas
+                blocks={blocks}
+                hoverTarget={hoverTarget}
+                dragRect={dragRect}
+                setBlocks={(updater) => { markBuilderOrigin(); setBlocks(updater); }}
+                onAddBlocks={(b) => { markBuilderOrigin(); onAddBlocks(b); }}
+                onClear={() => { markBuilderOrigin(); onClear(); }}
+              />
+              <OutputControls
+                regex={effectiveRegex}
+                manualSource={manualSource}
+                setManualSource={setManualSourceFromUser}
+                manualInvalid={manualInvalid}
+                placeholderSource={regex.source}
+                language={language}
+                setLanguage={(val) => { markBuilderOrigin(); setLanguage(val); }}
+                flags={flags}
+                onFlagsChange={(key, value) => { markBuilderOrigin(); setFlags((f) => ({ ...f, [key]: value })); }}
+              />
+            </div>
           </div>
           <DragOverlay>
             {activeDrag ? (
@@ -469,7 +474,7 @@ export default function RegexBuilderApp() {
                 </button>
               ) : (
                 (() => {
-                  const b = blocks.find((x) => x.id === activeDrag.id);
+                  const b = findBlockById(blocks, activeDrag.id);
                   if (!b) return null;
                   return (
                     <span
@@ -496,14 +501,6 @@ export default function RegexBuilderApp() {
           </section>
         </div>
       )}
-
-      <OutputControls
-        regex={effectiveRegex}
-        manualSource={manualSource}
-        setManualSource={setManualSourceFromUser}
-        manualInvalid={manualInvalid}
-        placeholderSource={regex.source}
-      />
 
       <LiveTester regex={effectiveRegex} sample={sample} setSample={setSample} />
     </div>
