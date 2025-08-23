@@ -34,6 +34,7 @@ export default function RegexBuilderApp() {
   const [activeDrag, setActiveDrag] = useState(null);
   const [dragRect, setDragRect] = useState(null); // { width, height }
   const [hoverTarget, setHoverTarget] = useState(null);
+  const [hoveredBlockId, setHoveredBlockId] = useState(null);
   const [manualSource, setManualSource] = useState("");
   const lastOriginRef = useRef("builder"); // 'builder' | 'manual'
 
@@ -110,7 +111,8 @@ export default function RegexBuilderApp() {
   }, []);
 
   const onAddBlocks = useCallback((newBlocks) => {
-    setBlocks((prev) => [...prev, ...newBlocks]);
+    // Ensure unique ids when adding from palette taps or other sources
+    setBlocks((prev) => [...prev, ...rekeyBlocks(newBlocks)]);
   }, []);
 
   const onClear = useCallback(() => setBlocks([]), []);
@@ -191,37 +193,94 @@ export default function RegexBuilderApp() {
   // ----- Nested containers helpers -----
   function getContainerChildren(tree, containerId) {
     if (!containerId || containerId === "root") return tree;
-    if (!containerId.startsWith("group:")) return tree;
-    const targetId = containerId.slice("group:".length);
-    function walk(list) {
-      for (const b of list) {
-        if (b.kind === "group" && b.id === targetId) return b.children || [];
-        if (b.kind === "group") {
-          const found = walk(b.children || []);
-          if (found) return found;
+    if (containerId.startsWith("group:")) {
+      const targetId = containerId.slice("group:".length);
+      function walk(list) {
+        for (const b of list) {
+          if (b.kind === "group" && b.id === targetId) return b.children || [];
+          if (b.kind === "group") {
+            const found = walk(b.children || []);
+            if (found) return found;
+          }
+          if (b.kind === "choice") {
+            for (const opt of b.options || []) {
+              const found = walk(opt || []);
+              if (found) return found;
+            }
+          }
         }
+        return null;
       }
-      return null;
+      return walk(tree) ?? [];
     }
-    return walk(tree) ?? [];
+    if (containerId.startsWith("choice:")) {
+      const [, choiceId, idxStr] = containerId.split(":");
+      const optIndex = Number(idxStr);
+      function walk(list) {
+        for (const b of list || []) {
+          if (b.kind === "choice" && b.id === choiceId) {
+            return (b.options?.[optIndex]) || [];
+          }
+          if (b.kind === "group") {
+            const res = walk(b.children || []);
+            if (res) return res;
+          }
+          if (b.kind === "choice") {
+            for (const opt of b.options || []) {
+              const res = walk(opt || []);
+              if (res) return res;
+            }
+          }
+        }
+        return null;
+      }
+      return walk(tree) ?? [];
+    }
+    return tree;
   }
 
   function setContainerChildren(tree, containerId, children) {
     if (!containerId || containerId === "root") return children;
-    if (!containerId.startsWith("group:")) return tree;
-    const targetId = containerId.slice("group:".length);
-    function mapList(list) {
-      return (list || []).map((b) => {
-        if (b.kind === "group" && b.id === targetId) {
-          return { ...b, children };
-        }
-        if (b.kind === "group") {
-          return { ...b, children: mapList(b.children || []) };
-        }
-        return b;
-      });
+    if (containerId.startsWith("group:")) {
+      const targetId = containerId.slice("group:".length);
+      function mapList(list) {
+        return (list || []).map((b) => {
+          if (b.kind === "group" && b.id === targetId) {
+            return { ...b, children };
+          }
+          if (b.kind === "group") {
+            return { ...b, children: mapList(b.children || []) };
+          }
+          if (b.kind === "choice") {
+            return { ...b, options: (b.options || []).map((opt) => mapList(opt || [])) };
+          }
+          return b;
+        });
+      }
+      return mapList(tree);
     }
-    return mapList(tree);
+    if (containerId.startsWith("choice:")) {
+      const [, choiceId, idxStr] = containerId.split(":");
+      const optIndex = Number(idxStr);
+      function mapList(list) {
+        return (list || []).map((b) => {
+          if (b.kind === "choice" && b.id === choiceId) {
+            const opts = (b.options || []).slice();
+            opts[optIndex] = children;
+            return { ...b, options: opts };
+          }
+          if (b.kind === "group") {
+            return { ...b, children: mapList(b.children || []) };
+          }
+          if (b.kind === "choice") {
+            return { ...b, options: (b.options || []).map((opt) => mapList(opt || [])) };
+          }
+          return b;
+        });
+      }
+      return mapList(tree);
+    }
+    return tree;
   }
 
   // ----- Safety helpers: prevent dropping a group inside itself or its descendants -----
@@ -294,6 +353,10 @@ export default function RegexBuilderApp() {
     let targetIndex = null;
     if (typeof over.id === "string" && over.id.startsWith("group-container:")) {
       targetContainer = `group:${over.id.slice("group-container:".length)}`;
+      targetIndex = getContainerChildren(blocks, targetContainer).length; // append
+    } else if (typeof over.id === "string" && over.id.startsWith("choice-container:")) {
+      const [, choiceId, optionIndex] = over.id.split(":");
+      targetContainer = `choice:${choiceId}:${optionIndex}`;
       targetIndex = getContainerChildren(blocks, targetContainer).length; // append
     } else if (overData?.containerId) {
       targetContainer = overData.containerId;
@@ -384,6 +447,10 @@ export default function RegexBuilderApp() {
       case "whitespace": return "#F3E5F5";
       case "any": return "#FCE4EC";
       case "group": return "#E0F7FA";
+      case "charset": return "#FFF8E1";
+      case "choice": return "#F1F8E9";
+      case "start": return "#E3F2FD";
+      case "end": return "#E8F5E9";
       default: return "#ECEFF1";
     }
   }
@@ -439,7 +506,7 @@ export default function RegexBuilderApp() {
           }]}
         >
           <div className="grid grid-cols-1 md:grid-cols-[300px_1fr] gap-6 items-start">
-            <Palette onReplacePreset={onLoadPreset} onAppendPreset={onAppendPreset} language={language} currentRegex={effectiveRegex} />
+            <Palette onReplacePreset={onLoadPreset} onAppendPreset={onAppendPreset} onAddBlocks={(b) => { markBuilderOrigin(); onAddBlocks(b); }} language={language} currentRegex={effectiveRegex} />
             <div className="flex flex-col gap-6">
               <Canvas
                 blocks={blocks}
@@ -448,6 +515,9 @@ export default function RegexBuilderApp() {
                 setBlocks={(updater) => { markBuilderOrigin(); setBlocks(updater); }}
                 onAddBlocks={(b) => { markBuilderOrigin(); onAddBlocks(b); }}
                 onClear={() => { markBuilderOrigin(); onClear(); }}
+                onHoverBlock={setHoveredBlockId}
+                // Only allow chip overlay on touch devices (quantifier editor is separate and always available)
+                canToggleOverlay={typeof window !== "undefined" && ((window.matchMedia && window.matchMedia("(pointer: coarse)").matches) || ("ontouchstart" in window) || (navigator && navigator.maxTouchPoints > 0))}
               />
               <OutputControls
                 regex={effectiveRegex}
@@ -459,6 +529,7 @@ export default function RegexBuilderApp() {
                 setLanguage={(val) => { markBuilderOrigin(); setLanguage(val); }}
                 flags={flags}
                 onFlagsChange={(key, value) => { markBuilderOrigin(); setFlags((f) => ({ ...f, [key]: value })); }}
+                hoveredBlockId={hoveredBlockId}
               />
             </div>
           </div>

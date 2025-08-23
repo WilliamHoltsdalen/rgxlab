@@ -17,8 +17,36 @@ export default function OutputControls({
   setLanguage,
   flags,
   onFlagsChange,
+  hoveredBlockId,
 }) {
   const [burstKey, setBurstKey] = useState(0);
+  
+  // Function to render regex with highlighting
+  const renderHighlightedRegex = () => {
+    if (!regex.positions || !hoveredBlockId) {
+      return manualSource || placeholderSource || regex.source || "";
+    }
+    
+    const position = regex.positions.find(p => p.blockId === hoveredBlockId);
+    if (!position) {
+      return manualSource || placeholderSource || regex.source || "";
+    }
+    
+    // Always use the body that the positions were calculated from
+    const text = regex.body || "";
+    const before = text.slice(0, position.start);
+    const highlighted = text.slice(position.start, position.end);
+    const after = text.slice(position.end);
+    
+    return (
+      <div className="w-full bg-transparent text-sm font-mono break-all cursor-text">
+        <span>{before}</span>
+        <span className="bg-yellow-200 dark:bg-yellow-800/50 px-1 rounded">{highlighted}</span>
+        <span>{after}</span>
+      </div>
+    );
+  };
+  
   const copy = async () => {
     try {
       const textToCopy = manualSource && manualSource.length > 0 ? manualSource : (placeholderSource || regex.source || "");
@@ -40,14 +68,20 @@ export default function OutputControls({
         </div>
       </div>
       <div className="flex items-center gap-3">
-        <input
-          id="regex-output"
-          className={`font-mono text-sm w-full rounded-md px-3 py-2 bg-transparent border ${manualInvalid ? "border-red-500" : "border-border"}`}
-          value={manualSource}
-          onChange={(e) => setManualSource(e.target.value)}
-          placeholder={placeholderSource}
-          aria-invalid={manualInvalid || undefined}
-        />
+        <div className="flex-1 min-w-0">
+          {hoveredBlockId && regex.positions ? (
+            renderHighlightedRegex()
+          ) : (
+            <div className="w-full">
+              <div 
+                className="w-full bg-transparent text-sm font-mono break-all cursor-text select-all"
+                onClick={(e) => e.target.select()}
+              >
+                {regex.body}
+              </div>
+            </div>
+          )}
+        </div>
         <div className="flex items-center gap-2 shrink-0">
           <span className="relative inline-block">
             <motion.button className="rounded-md bg-foreground text-background px-3 py-2 text-sm inline-flex items-center gap-2" type="button" onClick={copy} whileHover={{ scale: 1.06, y: -1 }} whileTap={{ scale: 0.96, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>

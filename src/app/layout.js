@@ -3,6 +3,7 @@ import "./globals.css";
 import ToasterClient from "@/components/ToasterClient";
 import Navbar from "@/components/ui/Navbar";
 import ThemeProviderClient from "@/components/ThemeProviderClient";
+import Footer from "@/components/ui/Footer";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -45,10 +46,11 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased pt-20`}>
+      <body className={`${geistSans.variable} ${geistMono.variable} antialiased pt-15`}>
         <ThemeProviderClient>
           <Navbar />
           {children}
+          <Footer />
           <ToasterClient />
         </ThemeProviderClient>
       </body>

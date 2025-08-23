@@ -1,12 +1,12 @@
 "use client";
 
-import { useRef, useState, useMemo } from "react";
+import { useRef, useState, useMemo, useEffect } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { Presets } from "@/lib/regex/presets";
 import { buildRegex } from "@/lib/regex/builder";
 import { Blocks as B, Q } from "@/lib/regex/blocks";
 import { toast } from "sonner";
-import { LayoutTemplate } from "lucide-react";
+import { LayoutTemplate, Plus } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 const PALETTE_ITEMS = [
@@ -16,10 +16,10 @@ const PALETTE_ITEMS = [
   { id: "space", label: "Space \\s", data: () => [B.whitespace()] },
   { id: "any", label: "Any .", data: () => [B.any()] },
   { id: "group", label: "Group (...) ", data: () => [B.group()] },
+  { id: "charset", label: "Charset []", data: () => [B.charset([""])] },
+  { id: "choice", label: "Choice |", data: () => [B.choice([[]])] },
   { id: "start", label: "Start ^", data: () => [B.start()] },
   { id: "end", label: "End $", data: () => [B.end()] },
-  { id: "oneOrMore", label: "Quant +", data: () => [B.withQuant(B.word(), Q.oneOrMore())] },
-  { id: "optional", label: "Quant ?", data: () => [B.withQuant(B.word(), Q.optional())] },
 ];
 
 const pastel = [
@@ -31,7 +31,7 @@ const pastel = [
   "#E0F7FA", // cyan-50
 ];
 
-function DraggablePaletteItem({ id, label, bg }) {
+function DraggablePaletteItem({ id, label, bg, onAdd, showAdd }) {
   const item = PALETTE_ITEMS.find((p) => p.id === id);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `palette-${id}`,
@@ -42,28 +42,61 @@ function DraggablePaletteItem({ id, label, bg }) {
     cursor: isDragging ? "grabbing" : "grab",
   };
   return (
-    <motion.button
-      ref={setNodeRef}
-      {...attributes}
-      {...listeners}
-      data-id={id}
-      className="text-left rounded-md px-3 py-2 text-sm border border-border transition text-slate-900"
-      style={{ backgroundColor: bg, ...style }}
-      type="button"
-      whileHover={{ scale: 1.06, y: -1 }}
-      whileTap={{ scale: 0.96, y: 0 }}
-      transition={{ type: "spring", stiffness: 300, damping: 20 }}
-    >
-      {label}
-    </motion.button>
+    <div className="relative">
+      <motion.button
+        ref={setNodeRef}
+        {...attributes}
+        {...listeners}
+        data-id={id}
+        className="text-left rounded-md px-3 py-2 text-sm border border-border transition text-slate-900 w-full"
+        style={{ backgroundColor: bg, ...style }}
+        type="button"
+        whileHover={{ scale: 1.06, y: -1 }}
+        whileTap={{ scale: 0.96, y: 0 }}
+        transition={{ type: "spring", stiffness: 300, damping: 20 }}
+      >
+        {label}
+      </motion.button>
+      {showAdd ? (
+        <motion.button
+          type="button"
+          aria-label={`Add ${label} to canvas`}
+          title={`Add ${label}`}
+          className="absolute -right-2 -top-2 rounded-full border border-border bg-card text-foreground p-1 shadow"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (typeof onAdd === "function") {
+              const blocks = item ? item.data() : [];
+              onAdd(blocks);
+            }
+          }}
+          whileHover={{ scale: 1.06, y: -1 }}
+          whileTap={{ scale: 0.96, y: 0 }}
+          transition={{ type: "spring", stiffness: 300, damping: 20 }}
+        >
+          <Plus size={14} aria-hidden="true" />
+          <span className="sr-only">Add</span>
+        </motion.button>
+      ) : null}
+    </div>
   );
 }
 
-export default function Palette({ onReplacePreset, onAppendPreset, language, currentRegex }) {
+export default function Palette({ onReplacePreset, onAppendPreset, onAddBlocks, language, currentRegex }) {
   const containerRef = useRef(null);
   const [loadedPreset, setLoadedPreset] = useState("");
   const [dialogPreset, setDialogPreset] = useState("");
   const { setNodeRef: setPaletteDropRef } = useDroppable({ id: "palette-area" });
+  const [isTouch, setIsTouch] = useState(false);
+  useEffect(() => {
+    try {
+      const hasCoarse = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+      const hasTouch = typeof window !== "undefined" && ("ontouchstart" in window || (navigator && navigator.maxTouchPoints > 0));
+      setIsTouch(Boolean(hasCoarse || hasTouch));
+    } catch {
+      setIsTouch(false);
+    }
+  }, []);
   const activePreset = useMemo(() => {
     try {
       const body = String(currentRegex?.body ?? "");
@@ -86,7 +119,18 @@ export default function Palette({ onReplacePreset, onAppendPreset, language, cur
       <h2 className="font-medium">Palette</h2>
       <div ref={containerRef} className="grid grid-cols-2 gap-2">
         {PALETTE_ITEMS.map((item, idx) => (
-          <DraggablePaletteItem key={item.id} id={item.id} label={item.label} bg={pastel[idx % pastel.length]} />
+          <DraggablePaletteItem
+            key={item.id}
+            id={item.id}
+            label={item.label}
+            bg={pastel[idx % pastel.length]}
+            onAdd={(blocks) => {
+              if (typeof onAddBlocks === "function") {
+                onAddBlocks(blocks);
+              }
+            }}
+            showAdd={isTouch}
+          />
         ))}
       </div>
 
