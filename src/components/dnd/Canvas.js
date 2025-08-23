@@ -86,11 +86,6 @@ function LeafChip({ block, containerId, setBlocks, isActive, onToggle, onMove, o
       return mapList(prev);
     });
   }
-  function makeLazyToggle() {
-    const q = block.quant;
-    if (!q) return;
-    updateQuant({ ...q, lazy: !q.lazy });
-  }
   return (
     <div
       ref={setNodeRef}
@@ -364,11 +359,6 @@ function GroupChip({ block, parentContainerId, setBlocks, activeChipId, onToggle
       }
       return mapList(prev);
     });
-  }
-  function makeLazyToggle() {
-    const q = block.quant;
-    if (!q) return;
-    updateQuant({ ...q, lazy: !q.lazy });
   }
   return (
     <div
