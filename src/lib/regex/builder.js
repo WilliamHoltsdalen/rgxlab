@@ -10,14 +10,88 @@ import { getCapabilities, LANGUAGE_FLAGS } from "./capabilities";
  */
 export function buildRegex(language, blocks, options = {}) {
   const caps = getCapabilities(language);
-  const body = blocks.map((b) => emitBlock(language, caps, b)).join("");
+  const positions = [];
+  
+  function processBlock(block, absoluteStart = 0) {
+    let result = "";
+    
+    switch (block.kind) {
+      case "group": {
+        const openParen = "(";
+        const name = block.name ? `?<${block.name}>` : "";
+        const openPart = openParen + name;
+        
+        // Process children with proper absolute positioning
+        const childrenResults = [];
+        let childStart = absoluteStart + openPart.length;
+        
+        for (const child of (block.children ?? [])) {
+          const childResult = processBlock(child, childStart);
+          childrenResults.push(childResult);
+          childStart += childResult.length;
+        }
+        
+        const content = childrenResults.join("");
+        const closeParen = ")";
+        result = openPart + content + closeParen;
+        break;
+      }
+      case "choice": {
+        const openParen = "(?:";
+        const optionResults = [];
+        let optionStart = absoluteStart + openParen.length;
+        
+        for (let i = 0; i < (block.options ?? []).length; i++) {
+          const option = block.options[i] ?? [];
+          const optionContent = option.map(child => processBlock(child, optionStart)).join("");
+          optionResults.push(optionContent);
+          optionStart += optionContent.length;
+          if (i < (block.options?.length ?? 0) - 1) {
+            optionStart += 1; // Account for the "|" separator
+          }
+        }
+        
+        const opts = optionResults.join("|");
+        const closeParen = ")";
+        result = openParen + opts + closeParen;
+        break;
+      }
+      default: {
+        result = emitBlock(language, caps, block);
+        break;
+      }
+    }
+    
+    const endPos = absoluteStart + result.length;
+    positions.push({
+      blockId: block.id,
+      start: absoluteStart,
+      end: endPos,
+      text: result
+    });
+    
+    return result;
+  }
+  
+  let currentPos = 0;
+  const body = blocks.map((b) => {
+    const result = processBlock(b, currentPos);
+    currentPos += result.length;
+    return result;
+  }).join("");
+  
   const flags = options.flags ?? {};
   const flagMap = LANGUAGE_FLAGS[language] ?? {};
   const enabledFlags = Object.entries(flags)
     .filter(([, on]) => Boolean(on))
     .map(([k]) => flagMap[k] ?? "")
     .join("");
-  return { body, flags: enabledFlags, source: `/${escapeSlashes(body)}/${enabledFlags}` };
+  return { 
+    body, 
+    flags: enabledFlags, 
+    source: `/${escapeSlashes(body)}/${enabledFlags}`,
+    positions 
+  };
 }
 
 function escapeSlashes(s) {

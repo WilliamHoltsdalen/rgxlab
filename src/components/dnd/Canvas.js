@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, useEffect, Fragment } from "react";
 import { useDroppable, useDndMonitor } from "@dnd-kit/core";
 import { useSortable, SortableContext, horizontalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Blocks as B } from "@/lib/regex/blocks";
+import { Blocks as B, Q } from "@/lib/regex/blocks";
 import { Trash2, ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
@@ -19,7 +19,7 @@ function flash(el) {
   el.classList.add("flash-once");
 }
 
-function LeafChip({ block, containerId, setBlocks, isActive, onToggle, onMove, onRemove, canToggle }) {
+function LeafChip({ block, containerId, setBlocks, isActive, onToggle, onMove, onRemove, canToggle, setQuantTarget, canHaveQuantifier, onHoverBlock }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: block.id, data: { type: "canvas-item", containerId } });
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -36,6 +36,8 @@ function LeafChip({ block, containerId, setBlocks, isActive, onToggle, onMove, o
       case "whitespace": return "#F3E5F5";
       case "any": return "#FCE4EC";
       case "group": return "#E0F7FA";
+      case "charset": return "#FFF8E1";
+      case "choice": return "#F1F8E9";
       case "start": return "#E3F2FD";
       case "end": return "#E8F5E9";
       default: return "#ECEFF1";
@@ -47,7 +49,45 @@ function LeafChip({ block, containerId, setBlocks, isActive, onToggle, onMove, o
     const clamped = Math.max(40, Math.min(80, approx));
     return clamped;
   }, [block.value]);
+  const charsetWidth = useMemo(() => {
+    const inside = Array.isArray(block.sets) ? block.sets.join("") : "";
+    const len = inside.length;
+    const approx = (len * 8) + 14;
+    const clamped = Math.max(40, Math.min(120, approx));
+    return clamped;
+  }, [block.sets]);
   const minWidthClass = isActive ? " min-w-[112px]" : "";
+  function quantToString(q) {
+    if (!q) return "";
+    if (q.min === 0 && q.max === null) return q.lazy ? "*?" : "*";
+    if (q.min === 1 && q.max === null) return q.lazy ? "+?" : "+";
+    if (q.min === 0 && q.max === 1) return q.lazy ? "??" : "?";
+    if (q.min === q.max) return `{${q.min}}${q.lazy ? "?" : ""}`;
+    if (q.max == null) return `{${q.min},}${q.lazy ? "?" : ""}`;
+    return `{${q.min},${q.max}}${q.lazy ? "?" : ""}`;
+  }
+  function updateQuant(nextQuant) {
+    if (typeof setBlocks !== "function") return;
+    setBlocks((prev) => {
+      function mapList(list) {
+        return (list || []).map((b) => {
+          if (b.id === block.id) {
+            return { ...b, quant: nextQuant };
+          }
+          if (b.kind === "group") {
+            return { ...b, children: mapList(b.children || []) };
+          }
+          return b;
+        });
+      }
+      return mapList(prev);
+    });
+  }
+  function makeLazyToggle() {
+    const q = block.quant;
+    if (!q) return;
+    updateQuant({ ...q, lazy: !q.lazy });
+  }
   return (
     <div
       ref={setNodeRef}
@@ -59,9 +99,25 @@ function LeafChip({ block, containerId, setBlocks, isActive, onToggle, onMove, o
       data-container-id={containerId}
       role="button"
       tabIndex={0}
+      onMouseEnter={() => { if (typeof onHoverBlock === "function") onHoverBlock(block.id); }}
+      onMouseLeave={() => { if (typeof onHoverBlock === "function") onHoverBlock(null); }}
       onClick={(e) => { e.stopPropagation(); if (!canToggle) return; if (typeof onToggle === "function") onToggle(block.id); }}
       onKeyDown={(e) => { if (!canToggle) return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (typeof onToggle === "function") onToggle(block.id); } }}
     >
+      {canHaveQuantifier(block.kind) && (
+        <button
+          type="button"
+          className={`absolute top-1 right-1 text-[10px] px-1 rounded border border-black/10 dark:border-white/10 ${
+            block.quant 
+              ? "bg-white/70 dark:bg-black/30" 
+              : "bg-white/50 dark:bg-black/20 opacity-50"
+          }`}
+          onClick={(e) => { e.stopPropagation(); setQuantTarget({ id: block.id, kind: block.kind, quant: block.quant || null }); }}
+          title={block.quant ? "Edit quantifier" : "Add quantifier"}
+        >
+          {block.quant ? quantToString(block.quant) : "+"}
+        </button>
+      )}
       {block.kind === "literal" ? (
         <>
           <div className="opacity-70 text-[10px] leading-none mb-1">literal</div>
@@ -93,6 +149,135 @@ function LeafChip({ block, containerId, setBlocks, isActive, onToggle, onMove, o
             }
             }}
           />
+        </>
+      ) : block.kind === "charset" ? (
+        <>
+          <div className="opacity-70 text-[10px] leading-none mb-1">charset</div>
+          <div className="inline-flex items-center gap-1 align-middle">
+            <span className="text-xs opacity-70">[</span>
+            <input
+              aria-label="charset content"
+              className="inline-block align-middle rounded-sm border border-black/20 dark:border-white/20 bg-white text-slate-900 px-1 py-0.5 text-xs"
+              value={Array.isArray(block.sets) ? block.sets.join("") : ""}
+              placeholder="A-Za-z0-9_"
+              onPointerDown={(e) => { e.stopPropagation(); }}
+              onMouseDown={(e) => { e.stopPropagation(); }}
+              onClick={(e) => { e.stopPropagation(); }}
+              style={{ width: `${charsetWidth}px`, minWidth: "40px", maxWidth: "100px" }}
+              onChange={(e) => {
+              const nextVal = e.target.value;
+              function updateSets(list) {
+                return (list || []).map((b) => {
+                  if (b.id === block.id && b.kind === "charset") {
+                    return { ...b, sets: [nextVal] };
+                  }
+                  if (b.kind === "group") {
+                    return { ...b, children: updateSets(b.children || []) };
+                  }
+                  return b;
+                });
+              }
+              if (typeof setBlocks === "function") {
+                setBlocks((prev) => updateSets(prev));
+              }
+              }}
+            />
+            <span className="text-xs opacity-70">]</span>
+          </div>
+        </>
+      ) : block.kind === "choice" ? (
+        <>
+          <div className="opacity-70 text-[10px] leading-none mb-1">choice</div>
+          <div className="inline-flex items-center gap-1 align-middle">
+            <span className="text-xs opacity-70">(?:</span>
+            <div className="flex flex-wrap gap-1">
+              {Array.isArray(block.options) && block.options.length > 0 ? (
+                block.options.map((option, optionIndex) => (
+                  <div key={optionIndex} className="inline-flex items-center gap-1">
+                    <input
+                      aria-label={`choice option ${optionIndex + 1}`}
+                      className="inline-block align-middle rounded-sm border border-black/20 dark:border-white/20 bg-white text-slate-900 px-1 py-0.5 text-xs"
+                      value={Array.isArray(option) ? option.map(o => o.kind === "literal" ? o.value : o.kind).join("") : ""}
+                      placeholder="option"
+                      style={{ width: "60px", minWidth: "40px", maxWidth: "80px" }}
+                      onPointerDown={(e) => { e.stopPropagation(); }}
+                      onMouseDown={(e) => { e.stopPropagation(); }}
+                      onClick={(e) => { e.stopPropagation(); }}
+                      onChange={(e) => {
+                        const nextVal = e.target.value;
+                        if (typeof setBlocks === "function") {
+                          setBlocks((prev) => {
+                            function updateChoiceOptions(list) {
+                              return (list || []).map((b) => {
+                                if (b.id === block.id && b.kind === "choice") {
+                                  const newOptions = [...(b.options || [])];
+                                  newOptions[optionIndex] = [B.literal(nextVal)];
+                                  return { ...b, options: newOptions };
+                                }
+                                if (b.kind === "group") {
+                                  return { ...b, children: updateChoiceOptions(b.children || []) };
+                                }
+                                return b;
+                              });
+                            }
+                            return updateChoiceOptions(prev);
+                          });
+                        }
+                      }}
+                    />
+                    {optionIndex < (block.options?.length || 0) - 1 && (
+                      <span className="text-xs opacity-70">|</span>
+                    )}
+
+                  </div>
+                ))
+              ) : (
+                <input
+                  aria-label="choice option 1"
+                  className="inline-block align-middle rounded-sm border border-black/20 dark:border-white/20 bg-white text-slate-900 px-1 py-0.5 text-xs"
+                  placeholder="option"
+                  style={{ width: "60px", minWidth: "40px", maxWidth: "80px" }}
+                  onPointerDown={(e) => { e.stopPropagation(); }}
+                  onMouseDown={(e) => { e.stopPropagation(); }}
+                  onClick={(e) => { e.stopPropagation(); }}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    if (typeof setBlocks === "function") {
+                      setBlocks((prev) => {
+                        function updateChoiceOptions(list) {
+                          return (list || []).map((b) => {
+                            if (b.id === block.id && b.kind === "choice") {
+                              return { ...b, options: [[B.literal(nextVal)]] };
+                            }
+                            if (b.kind === "group") {
+                              return { ...b, children: updateChoiceOptions(b.children || []) };
+                            }
+                            return b;
+                          });
+                        }
+                        return updateChoiceOptions(prev);
+                      });
+                    }
+                  }}
+                />
+              )}
+            </div>
+            <span className="text-xs opacity-70">)</span>
+            <button
+              type="button"
+              aria-label="Choice settings"
+              title="Settings"
+              className="ml-1 rounded-sm bg-white/70 dark:bg-black/30 border border-black/10 dark:border-white/10 px-1 py-0.5 text-[10px] hover:bg-white/90 dark:hover:bg-black/50"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (typeof setQuantTarget === "function") {
+                  setQuantTarget({ block, type: "choice-settings" });
+                }
+              }}
+            >
+              ⚙
+            </button>
+          </div>
         </>
       ) : (
         block.kind
@@ -141,7 +326,7 @@ function LeafChip({ block, containerId, setBlocks, isActive, onToggle, onMove, o
   );
 }
 
-function GroupChip({ block, parentContainerId, setBlocks, activeChipId, onToggle, onMove, onRemove, canToggle }) {
+function GroupChip({ block, parentContainerId, setBlocks, activeChipId, onToggle, onMove, onRemove, canToggle, setQuantTarget, canHaveQuantifier, onHoverBlock }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: block.id, data: { type: "canvas-item", containerId: parentContainerId } });
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -156,6 +341,37 @@ function GroupChip({ block, parentContainerId, setBlocks, activeChipId, onToggle
   const children = Array.isArray(block.children) ? block.children : [];
   const isActive = activeChipId === block.id;
   const minWidthClass = isActive ? " min-w-[112px]" : "";
+  function quantToString(q) {
+    if (!q) return "";
+    if (q.min === 0 && q.max === null) return q.lazy ? "*?" : "*";
+    if (q.min === 1 && q.max === null) return q.lazy ? "+?" : "+";
+    if (q.min === 0 && q.max === 1) return q.lazy ? "??" : "?";
+    if (q.min === q.max) return `{${q.min}}${q.lazy ? "?" : ""}`;
+    if (q.max == null) return `{${q.min},}${q.lazy ? "?" : ""}`;
+    return `{${q.min},${q.max}}${q.lazy ? "?" : ""}`;
+  }
+  function updateQuant(nextQuant) {
+    if (typeof setBlocks !== "function") return;
+    setBlocks((prev) => {
+      function mapList(list) {
+        return (list || []).map((b) => {
+          if (b.id === block.id) {
+            return { ...b, quant: nextQuant };
+          }
+          if (b.kind === "group") {
+            return { ...b, children: mapList(b.children || []) };
+          }
+          return b;
+        });
+      }
+      return mapList(prev);
+    });
+  }
+  function makeLazyToggle() {
+    const q = block.quant;
+    if (!q) return;
+    updateQuant({ ...q, lazy: !q.lazy });
+  }
   return (
     <div
       ref={setNodeRef}
@@ -167,9 +383,23 @@ function GroupChip({ block, parentContainerId, setBlocks, activeChipId, onToggle
       data-container-id={parentContainerId}
       role="button"
       tabIndex={0}
+      onMouseEnter={() => { if (typeof onHoverBlock === "function") onHoverBlock(block.id); }}
+      onMouseLeave={() => { if (typeof onHoverBlock === "function") onHoverBlock(null); }}
       onClick={(e) => { e.stopPropagation(); if (!canToggle) return; if (typeof onToggle === "function") onToggle(block.id); }}
       onKeyDown={(e) => { if (!canToggle) return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (typeof onToggle === "function") onToggle(block.id); } }}
     >
+      <button
+        type="button"
+        className={`absolute top-1 right-1 text-[10px] px-1 rounded border border-black/10 dark:border-white/10 ${
+          block.quant 
+            ? "bg-white/70 dark:bg-black/30" 
+            : "bg-white/50 dark:bg-black/20 opacity-50"
+        }`}
+        onClick={(e) => { e.stopPropagation(); setQuantTarget({ id: block.id, kind: block.kind, quant: block.quant || null }); }}
+        title={block.quant ? "Edit quantifier" : "Add quantifier"}
+      >
+        {block.quant ? quantToString(block.quant) : "+"}
+      </button>
       <div className="opacity-70 text-xs mb-1">group</div>
       <SortableContext items={children.map((c) => c.id)} strategy={horizontalListSortingStrategy}>
         <div
@@ -182,9 +412,9 @@ function GroupChip({ block, parentContainerId, setBlocks, activeChipId, onToggle
             children.map((child) => (
               <span key={child.id} className="inline-flex">
                 {child.kind === "group" ? (
-                  <GroupChip block={child} parentContainerId={`group:${block.id}`} setBlocks={setBlocks} activeChipId={activeChipId} onToggle={onToggle} onMove={onMove} onRemove={onRemove} canToggle={canToggle} />
+                  <GroupChip block={child} parentContainerId={`group:${block.id}`} setBlocks={setBlocks} activeChipId={activeChipId} onToggle={onToggle} onMove={onMove} onRemove={onRemove} canToggle={canToggle} setQuantTarget={setQuantTarget} canHaveQuantifier={canHaveQuantifier} onHoverBlock={onHoverBlock} />
                 ) : (
-                  <LeafChip block={child} containerId={`group:${block.id}`} setBlocks={setBlocks} isActive={activeChipId === child.id} onToggle={onToggle} onMove={onMove} onRemove={onRemove} canToggle={canToggle} />
+                  <LeafChip block={child} containerId={`group:${block.id}`} setBlocks={setBlocks} isActive={activeChipId === child.id} onToggle={onToggle} onMove={onMove} onRemove={onRemove} canToggle={canToggle} setQuantTarget={setQuantTarget} canHaveQuantifier={canHaveQuantifier} onHoverBlock={onHoverBlock} />
                 )}
               </span>
             ))
@@ -235,13 +465,19 @@ function GroupChip({ block, parentContainerId, setBlocks, activeChipId, onToggle
   );
 }
 
-export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAddBlocks, onClear, canToggleOverlay = false }) {
+export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAddBlocks, onClear, canToggleOverlay = false, onHoverBlock }) {
   const listRef = useRef(null);
   const [isOverContainer, setIsOverContainer] = useState(false);
   const [isDraggingChip, setIsDraggingChip] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [activeChipId, setActiveChipId] = useState(null);
   const autoDismissTimerRef = useRef(null);
+  const [quantTarget, setQuantTarget] = useState(null); // { id, kind, quant }
+  
+  // Helper: determine if a block can have quantifiers
+  function canHaveQuantifier(kind) {
+    return ["literal", "digit", "word", "whitespace", "any", "boundary", "group", "charset", "choice"].includes(kind);
+  }
 
   useDndMonitor({
     onDragStart({ active }) {
@@ -440,9 +676,9 @@ export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAdd
             blocks.map((b) => (
               <span key={b.id} className="inline-flex">
                 {b.kind === "group" ? (
-                  <GroupChip block={b} parentContainerId="root" setBlocks={setBlocks} activeChipId={activeChipId} onToggle={(id) => setActiveChipId((prev) => prev === id ? null : id)} onMove={onMoveChip} onRemove={onRemoveChip} canToggle={canToggleOverlay} />
+                  <GroupChip block={b} parentContainerId="root" setBlocks={setBlocks} activeChipId={activeChipId} onToggle={(id) => setActiveChipId((prev) => prev === id ? null : id)} onMove={onMoveChip} onRemove={onRemoveChip} canToggle={canToggleOverlay} setQuantTarget={setQuantTarget} canHaveQuantifier={canHaveQuantifier} onHoverBlock={onHoverBlock} />
                 ) : (
-                  <LeafChip block={b} containerId="root" setBlocks={setBlocks} isActive={activeChipId === b.id} onToggle={(id) => setActiveChipId((prev) => prev === id ? null : id)} onMove={onMoveChip} onRemove={onRemoveChip} canToggle={canToggleOverlay} />
+                  <LeafChip block={b} containerId="root" setBlocks={setBlocks} isActive={activeChipId === b.id} onToggle={(id) => setActiveChipId((prev) => prev === id ? null : id)} onMove={onMoveChip} onRemove={onRemoveChip} canToggle={canToggleOverlay} setQuantTarget={setQuantTarget} canHaveQuantifier={canHaveQuantifier} onHoverBlock={onHoverBlock} />
                 )}
               </span>
             ))
@@ -497,7 +733,241 @@ export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAdd
           </>
         ) : null}
       </AnimatePresence>
+
+      {/* Quantifier editor modal (always available) */}
+      <AnimatePresence>
+        {quantTarget ? (
+          <>
+            <motion.div
+              key="q-backdrop"
+              className="fixed inset-0 z-40 bg-black/50"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            />
+            <div className="fixed inset-0 z-50 flex items-center justify-center">
+              <motion.div
+                key="q-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="quant-dialog-title"
+                className="relative z-10 w-full max-w-sm rounded-lg border border-border bg-card p-4 shadow-lg"
+                initial={{ y: 8, opacity: 0, scale: 0.98 }}
+                animate={{ y: 0, opacity: 1, scale: 1 }}
+                exit={{ y: 8, opacity: 0, scale: 0.98 }}
+                transition={{ type: "spring", stiffness: 300, damping: 30 }}
+              >
+                {quantTarget.type === "choice-settings" ? (
+                  <>
+                    <h3 id="quant-dialog-title" className="text-base font-medium">Choice Settings</h3>
+                    <ChoiceSettingsForm
+                      block={quantTarget.block}
+                      onApply={(updatedBlock) => {
+                        setBlocks((prev) => {
+                          function updateChoiceBlock(list) {
+                            return (list || []).map((b) => {
+                              if (b.id === quantTarget.block.id) return updatedBlock;
+                              if (b.kind === "group") return { ...b, children: updateChoiceBlock(b.children || []) };
+                              return b;
+                            });
+                          }
+                          return updateChoiceBlock(prev);
+                        });
+                        setQuantTarget(null);
+                      }}
+                      onCancel={() => setQuantTarget(null)}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <h3 id="quant-dialog-title" className="text-base font-medium">Edit quantifier</h3>
+                    <QuantForm
+                      initial={quantTarget.quant}
+                      onApply={(q) => {
+                        // update by id
+                        setBlocks((prev) => {
+                          function mapList(list) {
+                            return (list || []).map((b) => {
+                              if (b.id === quantTarget.id) return { ...b, quant: q };
+                              if (b.kind === "group") return { ...b, children: mapList(b.children || []) };
+                              return b;
+                            });
+                          }
+                          return mapList(prev);
+                        });
+                        setQuantTarget(null);
+                      }}
+                      onCancel={() => setQuantTarget(null)}
+                    />
+                  </>
+                )}
+              </motion.div>
+            </div>
+          </>
+        ) : null}
+      </AnimatePresence>
     </section>
+  );
+}
+
+function QuantForm({ initial, onApply, onCancel }) {
+  const [min, setMin] = useState(initial?.min ?? 1);
+  const [max, setMax] = useState(initial?.max ?? null);
+  const [lazy, setLazy] = useState(Boolean(initial?.lazy));
+  return (
+    <form
+      className="mt-2 flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        let q = null;
+        if (min === 0 && max === null) q = Q.zeroOrMore();
+        else if (min === 1 && max === null) q = Q.oneOrMore();
+        else if (min === 0 && max === 1) q = Q.optional();
+        else if (max == null) q = Q.atLeast(Number(min) || 0);
+        else if (min === max) q = Q.exactly(Number(min) || 0);
+        else q = Q.between(Number(min) || 0, Number(max) || 0);
+        if (lazy) q = Q.lazify(q);
+        if (typeof onApply === "function") onApply(q);
+      }}
+    >
+      <div className="grid grid-cols-2 gap-2">
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="opacity-70">Min</span>
+          <input type="number" className="rounded-md border border-border px-2 py-1 text-sm bg-background" value={min ?? ""} onChange={(e) => setMin(e.target.value === "" ? 0 : Number(e.target.value))} />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="opacity-70">Max (blank = ∞)</span>
+          <input type="number" className="rounded-md border border-border px-2 py-1 text-sm bg-background" value={max ?? ""} onChange={(e) => setMax(e.target.value === "" ? null : Number(e.target.value))} />
+        </label>
+      </div>
+      <label className="inline-flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={lazy} onChange={(e) => setLazy(e.target.checked)} />
+        <span>Lazy</span>
+      </label>
+      <div className="flex items-center justify-end gap-2">
+        {initial && (
+          <button 
+            type="button" 
+            className="rounded-md px-3 py-1.5 text-sm border border-red-200 text-red-700 hover:bg-red-50 dark:border-red-700 dark:hover:bg-red-900/20" 
+            onClick={() => { if (typeof onApply === "function") onApply(null); }}
+          >
+            Remove
+          </button>
+        )}
+        <button type="button" className="rounded-md px-3 py-1.5 text-sm border border-border" onClick={() => { if (typeof onCancel === "function") onCancel(); }}>Cancel</button>
+        <button type="submit" className="rounded-md px-3 py-1.5 text-sm bg-foreground text-background">Apply</button>
+      </div>
+    </form>
+  );
+}
+
+function ChoiceSettingsForm({ block, onApply, onCancel }) {
+  const [options, setOptions] = useState(() => {
+    if (Array.isArray(block.options) && block.options.length > 0) {
+      return block.options.map(option => 
+        Array.isArray(option) && option.length > 0 && option[0].kind === "literal" 
+          ? option[0].value 
+          : ""
+      );
+    }
+    return [""];
+  });
+
+  const addOption = () => {
+    setOptions([...options, ""]);
+  };
+
+  const removeOption = (index) => {
+    if (options.length > 1) {
+      setOptions(options.filter((_, i) => i !== index));
+    }
+  };
+
+  const updateOption = (index, value) => {
+    const newOptions = [...options];
+    newOptions[index] = value;
+    setOptions(newOptions);
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const validOptions = options.filter(opt => opt.trim() !== "");
+    if (validOptions.length === 0) {
+      validOptions.push("");
+    }
+    
+    const updatedBlock = {
+      ...block,
+      options: validOptions.map(opt => [B.literal(opt)])
+    };
+    
+    onApply(updatedBlock);
+  };
+
+  return (
+    <form className="mt-2 flex flex-col gap-3" onSubmit={handleSubmit}>
+      <div className="space-y-2">
+        <label className="block text-sm opacity-70">Number of options</label>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => removeOption(options.length - 1)}
+            disabled={options.length <= 1}
+            className="rounded-md px-2 py-1 text-sm border border-border hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            -
+          </button>
+          <span className="text-sm">{options.length}</span>
+          <button
+            type="button"
+            onClick={addOption}
+            className="rounded-md px-2 py-1 text-sm border border-border hover:bg-muted"
+          >
+            +
+          </button>
+        </div>
+      </div>
+      
+      <div className="space-y-2">
+        <label className="block text-sm opacity-70">Options</label>
+        {options.map((option, index) => (
+          <div key={index} className="flex items-center gap-2">
+            <input
+              type="text"
+              value={option}
+              onChange={(e) => updateOption(index, e.target.value)}
+              placeholder={`Option ${index + 1}`}
+              className="flex-1 rounded-md border border-border px-2 py-1 text-sm bg-background"
+            />
+            {options.length > 1 && (
+              <button
+                type="button"
+                onClick={() => removeOption(index)}
+                className="rounded-md px-2 py-1 text-sm border border-border hover:bg-muted text-red-600"
+              >
+                ×
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <div className="flex items-center justify-end gap-2">
+        <button 
+          type="button" 
+          className="rounded-md px-3 py-1.5 text-sm border border-border" 
+          onClick={onCancel}
+        >
+          Cancel
+        </button>
+        <button 
+          type="submit" 
+          className="rounded-md px-3 py-1.5 text-sm bg-foreground text-background"
+        >
+          Apply
+        </button>
+      </div>
+    </form>
   );
 }
 

@@ -34,6 +34,7 @@ export default function RegexBuilderApp() {
   const [activeDrag, setActiveDrag] = useState(null);
   const [dragRect, setDragRect] = useState(null); // { width, height }
   const [hoverTarget, setHoverTarget] = useState(null);
+  const [hoveredBlockId, setHoveredBlockId] = useState(null);
   const [manualSource, setManualSource] = useState("");
   const lastOriginRef = useRef("builder"); // 'builder' | 'manual'
 
@@ -385,6 +386,8 @@ export default function RegexBuilderApp() {
       case "whitespace": return "#F3E5F5";
       case "any": return "#FCE4EC";
       case "group": return "#E0F7FA";
+      case "charset": return "#FFF8E1";
+      case "choice": return "#F1F8E9";
       case "start": return "#E3F2FD";
       case "end": return "#E8F5E9";
       default: return "#ECEFF1";
@@ -451,7 +454,8 @@ export default function RegexBuilderApp() {
                 setBlocks={(updater) => { markBuilderOrigin(); setBlocks(updater); }}
                 onAddBlocks={(b) => { markBuilderOrigin(); onAddBlocks(b); }}
                 onClear={() => { markBuilderOrigin(); onClear(); }}
-                // Only allow chip overlay on touch devices
+                onHoverBlock={setHoveredBlockId}
+                // Only allow chip overlay on touch devices (quantifier editor is separate and always available)
                 canToggleOverlay={typeof window !== "undefined" && ((window.matchMedia && window.matchMedia("(pointer: coarse)").matches) || ("ontouchstart" in window) || (navigator && navigator.maxTouchPoints > 0))}
               />
               <OutputControls
@@ -464,6 +468,7 @@ export default function RegexBuilderApp() {
                 setLanguage={(val) => { markBuilderOrigin(); setLanguage(val); }}
                 flags={flags}
                 onFlagsChange={(key, value) => { markBuilderOrigin(); setFlags((f) => ({ ...f, [key]: value })); }}
+                hoveredBlockId={hoveredBlockId}
               />
             </div>
           </div>
