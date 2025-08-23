@@ -1,11 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Share2 } from "lucide-react";
+import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { motion } from "framer-motion";
+import SettingsMenu from "@/components/SettingsMenu";
+import ActionsMenu from "@/components/ActionsMenu";
 
-export default function OutputControls({ regex, manualSource, setManualSource, manualInvalid, placeholderSource }) {
+export default function OutputControls({
+  regex,
+  manualSource,
+  setManualSource,
+  manualInvalid,
+  placeholderSource,
+  language,
+  setLanguage,
+  flags,
+  onFlagsChange,
+}) {
   const [burstKey, setBurstKey] = useState(0);
   const copy = async () => {
     try {
@@ -21,7 +33,12 @@ export default function OutputControls({ regex, manualSource, setManualSource, m
 
   return (
     <section className={`rounded-lg border bg-card/60 backdrop-blur p-4 flex flex-col gap-2 ${manualInvalid ? "border-red-500" : "border-border"}`}>
-      <label className="text-xs tracking-wide opacity-60" htmlFor="regex-output">Regex Output</label>
+      <div className="flex items-center justify-between gap-3">
+        <label className="text-xs tracking-wide opacity-60" htmlFor="regex-output">Regex Output</label>
+        <div className="flex items-center gap-2">
+          <SettingsMenu language={language} setLanguage={setLanguage} flags={flags} onFlagsChange={onFlagsChange} />
+        </div>
+      </div>
       <div className="flex items-center gap-3">
         <input
           id="regex-output"
@@ -75,20 +92,7 @@ export default function OutputControls({ regex, manualSource, setManualSource, m
               })}
             </motion.div>
           </span>
-          <motion.button
-            className="rounded-md px-3 py-2 text-sm border border-border text-foreground/50 cursor-not-allowed inline-flex items-center gap-2"
-            type="button"
-            disabled
-            aria-disabled="true"
-            title="Publish to library (coming soon)"
-            whileHover={{ scale: 1.04, y: -0.5 }}
-            whileTap={{ scale: 0.9, y: 0 }}
-            transition={{ type: "spring", stiffness: 300, damping: 20 }}
-          >
-            <Share2 size={16} aria-hidden="true" />
-            <span aria-hidden>Publish</span>
-            <span className="sr-only">Publish (coming soon)</span>
-          </motion.button>
+          <ActionsMenu />
         </div>
       </div>
       {manualInvalid ? (
