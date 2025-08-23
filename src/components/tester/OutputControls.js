@@ -73,16 +73,9 @@ export default function OutputControls({
             renderHighlightedRegex()
           ) : (
             <div className="w-full">
-              <input
-                type="text"
-                value={regex.body}
-                readOnly
-                className="w-full bg-transparent outline-none text-sm font-mono hidden"
-                onClick={(e) => e.target.select()}
-              />
               <div 
-                className="w-full bg-transparent text-sm font-mono break-all cursor-text"
-                onClick={() => document.querySelector('input[readonly]')?.select()}
+                className="w-full bg-transparent text-sm font-mono break-all cursor-text select-all"
+                onClick={(e) => e.target.select()}
               >
                 {regex.body}
               </div>
