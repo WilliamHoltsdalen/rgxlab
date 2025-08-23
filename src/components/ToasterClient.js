@@ -21,7 +21,7 @@ export default function ToasterClient() {
           <X size={16} aria-hidden="true" />
         </button>
       </div>
-    ), { duration: Infinity, position: "top-right" });
+    ), { duration: 5000, position: "top-right" });
   }, []);
 
   return <Toaster richColors closeButton position="top-right" />;
