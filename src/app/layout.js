@@ -1,6 +1,7 @@
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import ToasterClient from "@/components/ToasterClient";
+import { StickyBanner } from "@/components/ui/sticky-banner";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -23,6 +24,11 @@ export default function RootLayout({ children }) {
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
+        <StickyBanner className="bg-gradient-to-b from-blue-500 to-blue-600" hideOnScroll>
+          <p className="mx-0 max-w-[90%] text-white drop-shadow-md text-sm">
+            This app is under active development. Some features may be incomplete and bugs are expected.
+          </p>
+        </StickyBanner>
         {children}
         <ToasterClient />
       </body>
