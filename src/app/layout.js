@@ -3,6 +3,7 @@ import "./globals.css";
 import ToasterClient from "@/components/ToasterClient";
 import Navbar from "@/components/ui/Navbar";
 import ThemeProviderClient from "@/components/ThemeProviderClient";
+import Footer from "@/components/ui/Footer";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -49,6 +50,7 @@ export default function RootLayout({ children }) {
         <ThemeProviderClient>
           <Navbar />
           {children}
+          <Footer />
           <ToasterClient />
         </ThemeProviderClient>
       </body>
