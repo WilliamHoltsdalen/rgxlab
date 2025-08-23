@@ -33,43 +33,56 @@ export const Presets = {
       B.end(),
     ];
   },
-  passwordBasic() {
+  urlBasic() {
+    // ^https?:\/\/[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$
     return [
       B.start(),
-      B.withQuant(B.word(), Q.atLeast(8)),
+      B.choice([[B.literal("http")], [B.literal("https")]]),
+      B.literal("://"),
+      B.withQuant(B.charset(["A-Za-z0-9\\-"]), Q.oneOrMore()),
+      B.withQuant(
+        B.group([
+          B.literal("."),
+          B.withQuant(B.charset(["A-Za-z0-9\\-"]), Q.oneOrMore()),
+        ]),
+        Q.zeroOrMore(),
+      ),
+      B.literal("."),
+      B.withQuant(B.charset(["A-Za-z"]), Q.atLeast(2)),
       B.end(),
     ];
   },
-  urlSimple() {
-    // ^https?:\/\/(?:localhost|(?:[A-Za-z0-9\-]+\.)+[A-Za-z]{2,24})(?::\d+)?(?:\/[^\s]*)?$
-    const scheme = B.choice([[B.literal("http")], [B.literal("https")]]);
-    const hostname = B.choice([
-      [B.literal("localhost")],
-      [
-        B.group([
-          B.withQuant(
-            B.group([
-              B.withQuant(B.charset(["A-Za-z0-9\\-"]), Q.oneOrMore()),
-              B.literal("."),
-            ]),
-            Q.oneOrMore(),
-          ),
-          B.withQuant(B.charset(["A-Za-z"]), Q.between(2, 24)),
+  creditCard() {
+    // ^\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}$
+    return [
+      B.start(),
+      B.withQuant(B.digit(), Q.exactly(4)),
+      B.withQuant(
+        B.choice([
+          [B.whitespace()],
+          [B.literal("-")],
         ]),
-      ],
-    ]);
-    const port = B.withQuant(
-      B.group([B.literal(":"), B.withQuant(B.digit(), Q.oneOrMore())]),
-      Q.optional(),
-    );
-    const path = B.withQuant(
-      B.group([
-        B.literal("/"),
-        B.withQuant(B.charset(["^\\s"]), Q.zeroOrMore()),
-      ]),
-      Q.optional(),
-    );
-    return [B.start(), scheme, B.literal("://"), hostname, port, path, B.end()];
+        Q.optional(),
+      ),
+      B.withQuant(B.digit(), Q.exactly(4)),
+      B.withQuant(
+        B.choice([
+          [B.whitespace()],
+          [B.literal("-")],
+        ]),
+        Q.optional(),
+      ),
+      B.withQuant(B.digit(), Q.exactly(4)),
+      B.withQuant(
+        B.choice([
+          [B.whitespace()],
+          [B.literal("-")],
+        ]),
+        Q.optional(),
+      ),
+      B.withQuant(B.digit(), Q.exactly(4)),
+      B.end(),
+    ];
   },
   ipv4() {
     // ^(25[0-5]|2[0-4]\d|1\d\d|\d\d|\d)(\.(25[0-5]|2[0-4]\d|1\d\d|\d\d|\d)){3}$
