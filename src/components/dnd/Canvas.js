@@ -175,12 +175,12 @@ export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAdd
     : 'repeating-linear-gradient(45deg, rgba(239,68,68,0.10) 0, rgba(239,68,68,0.10) 8px, rgba(239,68,68,0.18) 8px, rgba(239,68,68,0.18) 16px)';
 
   return (
-    <section ref={setContainerRef} className={`min-h-[220px] rounded-lg border border-dashed ${(isOverContainer || isOver) ? "border-blue-400" : "border-black/15 dark:border-white/20"} bg-white/40 dark:bg-white/5 backdrop-blur p-4 flex flex-col gap-3 transition-colors`}>
+    <section ref={setContainerRef} className={`min-h-[220px] rounded-lg border border-dashed ${(isOverContainer || isOver) ? "border-blue-400" : "border-border"} bg-white/40 dark:bg-white/5 backdrop-blur p-4 flex flex-col gap-3 transition-colors`}>
       <div className="flex items-center justify-between">
         <h2 className="font-medium">Canvas</h2>
         <div className="flex items-center gap-2">
           <motion.button
-            className="text-sm rounded-md px-3 py-1.5 bg-black/5 dark:bg-white/10 inline-flex items-center gap-2"
+            className="text-sm rounded-md px-3 py-1.5 bg-foreground text-background inline-flex items-center gap-2"
             type="button"
             onClick={() => { setShowConfirm(true); }}
             whileHover={{ scale: 1.06, y: -1 }}
@@ -211,7 +211,7 @@ export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAdd
         </div>
       </SortableContext>
       {isDraggingChip ? (
-        <div className={`mt-3 ml-auto w-56 rounded-md border text-sm px-3 py-2 flex items-center justify-center relative transition-colors ${isOverTrash ? "bg-red-500/15 border-red-500 text-white" : "bg-red-500/10 border-red-300 text-white"}`} style={{ backgroundImage: trashPattern }}>
+        <div className={`mt-3 ml-auto w-56 rounded-md border text-sm px-3 py-2 flex items-center justify-center relative transition-colors ${isOverTrash ? "bg-red-500/15 border-red-500 text-foreground" : "bg-red-500/10 border-red-300 text-foreground"}`} style={{ backgroundImage: trashPattern }}>
           Drop here to remove
           <div ref={setTrashRef} className="absolute inset-x-6 top-1/2 -translate-y-1/2 h-6 rounded" aria-hidden />
         </div>
@@ -232,7 +232,7 @@ export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAdd
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="clear-canvas-title"
-                className="relative z-10 w-full max-w-sm rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-black p-4 shadow-lg"
+                className="relative z-10 w-full max-w-sm rounded-lg border border-border bg-card p-4 shadow-lg"
                 initial={{ y: 8, opacity: 0, scale: 0.98 }}
                 animate={{ y: 0, opacity: 1, scale: 1 }}
                 exit={{ y: 8, opacity: 0, scale: 0.98 }}
@@ -241,7 +241,7 @@ export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAdd
                 <h3 id="clear-canvas-title" className="text-base font-medium">Clear canvas?</h3>
                 <p className="mt-1 text-sm opacity-80">{blocks.length > 0 ? `${blocks.length} block${blocks.length === 1 ? "" : "s"} will be removed.` : "No blocks present."}</p>
                 <div className="mt-4 flex items-center justify-end gap-2">
-                  <motion.button type="button" className="rounded-md px-3 py-1.5 text-sm border border-black/20 dark:border-white/20" onClick={() => setShowConfirm(false)} whileHover={{ scale: 1.06, y: -1 }} whileTap={{ scale: 0.96, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>Cancel</motion.button>
+                  <motion.button type="button" className="rounded-md px-3 py-1.5 text-sm border border-border" onClick={() => setShowConfirm(false)} whileHover={{ scale: 1.06, y: -1 }} whileTap={{ scale: 0.96, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>Cancel</motion.button>
                   <motion.button
                     type="button"
                     className="rounded-md px-3 py-1.5 text-sm bg-red-600 text-white"

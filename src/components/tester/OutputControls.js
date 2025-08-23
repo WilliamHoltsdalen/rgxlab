@@ -20,12 +20,12 @@ export default function OutputControls({ regex, manualSource, setManualSource, m
   };
 
   return (
-    <section className={`rounded-lg border bg-white/60 dark:bg-white/5 backdrop-blur p-4 flex flex-col gap-2 ${manualInvalid ? "border-red-500" : "border-black/10 dark:border-white/15"}`}>
+    <section className={`rounded-lg border bg-card/60 backdrop-blur p-4 flex flex-col gap-2 ${manualInvalid ? "border-red-500" : "border-border"}`}>
       <label className="text-xs tracking-wide opacity-60" htmlFor="regex-output">Regex Output</label>
       <div className="flex items-center gap-3">
         <input
           id="regex-output"
-          className={`font-mono text-sm w-full rounded-md px-3 py-2 bg-transparent border ${manualInvalid ? "border-red-500" : "border-black/10 dark:border-white/15"}`}
+          className={`font-mono text-sm w-full rounded-md px-3 py-2 bg-transparent border ${manualInvalid ? "border-red-500" : "border-border"}`}
           value={manualSource}
           onChange={(e) => setManualSource(e.target.value)}
           placeholder={placeholderSource}
@@ -33,7 +33,7 @@ export default function OutputControls({ regex, manualSource, setManualSource, m
         />
         <div className="flex items-center gap-2 shrink-0">
           <span className="relative inline-block">
-            <motion.button className="rounded-md bg-black text-white dark:bg-white dark:text-black px-3 py-2 text-sm inline-flex items-center gap-2" type="button" onClick={copy} whileHover={{ scale: 1.06, y: -1 }} whileTap={{ scale: 0.96, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>
+            <motion.button className="rounded-md bg-foreground text-background px-3 py-2 text-sm inline-flex items-center gap-2" type="button" onClick={copy} whileHover={{ scale: 1.06, y: -1 }} whileTap={{ scale: 0.96, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>
               <Copy size={16} aria-hidden="true" />
               <span className="sr-only">Copy</span>
               <span aria-hidden>Copy</span>
@@ -76,7 +76,7 @@ export default function OutputControls({ regex, manualSource, setManualSource, m
             </motion.div>
           </span>
           <motion.button
-            className="rounded-md px-3 py-2 text-sm border border-black/20 dark:border-white/20 text-black/50 dark:text-white/50 cursor-not-allowed inline-flex items-center gap-2"
+            className="rounded-md px-3 py-2 text-sm border border-border text-foreground/50 cursor-not-allowed inline-flex items-center gap-2"
             type="button"
             disabled
             aria-disabled="true"
