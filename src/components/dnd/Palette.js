@@ -47,7 +47,7 @@ function DraggablePaletteItem({ id, label, bg }) {
       {...attributes}
       {...listeners}
       data-id={id}
-      className="text-left rounded-md px-3 py-2 text-sm border border-black/10 dark:border-white/10 transition text-slate-900"
+      className="text-left rounded-md px-3 py-2 text-sm border border-border transition text-slate-900"
       style={{ backgroundColor: bg, ...style }}
       type="button"
       whileHover={{ scale: 1.06, y: -1 }}
@@ -81,7 +81,7 @@ export default function Palette({ onReplacePreset, onAppendPreset, language, cur
   }, [currentRegex?.body, currentRegex?.flags, language]);
 
   return (
-    <aside className="rounded-lg border border-black/10 dark:border-white/15 bg-white/60 dark:bg-white/5 backdrop-blur p-4 flex flex-col gap-4">
+    <aside className="rounded-lg border border-border bg-card/60 backdrop-blur p-4 flex flex-col gap-4">
       <h2 className="font-medium">Palette</h2>
       <div ref={containerRef} className="grid grid-cols-2 gap-2">
         {PALETTE_ITEMS.map((item, idx) => (
@@ -95,7 +95,7 @@ export default function Palette({ onReplacePreset, onAppendPreset, language, cur
           {Object.keys(Presets).map((k) => (
             <motion.button
               key={k}
-              className={`rounded-md w-full min-w-0 overflow-hidden px-3 py-2 text-sm inline-flex items-center gap-2 justify-start ${activePreset === k ? "border-2 border-blue-500 bg-blue-500/5 dark:border-blue-400" : "border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/10"}`}
+              className={`rounded-md w-full min-w-0 overflow-hidden px-3 py-2 text-sm inline-flex items-center gap-2 justify-start ${activePreset === k ? "border-2 border-blue-500 bg-blue-500/5 dark:border-blue-400" : "border border-border bg-card/10"}`}
               type="button"
               onClick={() => { setDialogPreset(k); }}
               whileHover={{ scale: 1.06, y: -1 }}
@@ -121,7 +121,7 @@ export default function Palette({ onReplacePreset, onAppendPreset, language, cur
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="preset-dialog-title"
-                className="relative z-10 w-full max-w-sm rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-black p-4 shadow-lg"
+                className="relative z-10 w-full max-w-sm rounded-lg border border-border bg-card p-4 shadow-lg"
                 initial={{ y: 8, opacity: 0, scale: 0.98 }}
                 animate={{ y: 0, opacity: 1, scale: 1 }}
                 exit={{ y: 8, opacity: 0, scale: 0.98 }}
@@ -130,9 +130,9 @@ export default function Palette({ onReplacePreset, onAppendPreset, language, cur
                 <h3 id="preset-dialog-title" className="text-base font-medium">Load preset “{dialogPreset}”?</h3>
                 <p className="mt-1 text-sm opacity-80">Choose how to apply this preset to the canvas.</p>
                 <div className="mt-4 flex items-center justify-end gap-2">
-                  <motion.button type="button" className="rounded-md px-3 py-1.5 text-sm border border-black/20 dark:border-white/20" onClick={() => setDialogPreset("")} whileHover={{ scale: 1.06, y: -1 }} whileTap={{ scale: 0.96, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>Cancel</motion.button>
-                  <motion.button type="button" className="rounded-md px-3 py-1.5 text-sm border border-black/20 dark:border-white/20" onClick={() => { onAppendPreset(dialogPreset); toast.success(`Appended preset: ${dialogPreset}`); setLoadedPreset(dialogPreset); setDialogPreset(""); }} whileHover={{ scale: 1.06, y: -1 }} whileTap={{ scale: 0.96, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>Append</motion.button>
-                  <motion.button type="button" className="rounded-md px-3 py-1.5 text-sm bg-black text-white dark:bg-white dark:text-black" onClick={() => { onReplacePreset(dialogPreset); toast.success(`Replaced with preset: ${dialogPreset}`); setLoadedPreset(dialogPreset); setDialogPreset(""); }} whileHover={{ scale: 1.06, y: -1 }} whileTap={{ scale: 0.96, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>Replace</motion.button>
+                  <motion.button type="button" className="rounded-md px-3 py-1.5 text-sm border border-border" onClick={() => setDialogPreset("")} whileHover={{ scale: 1.06, y: -1 }} whileTap={{ scale: 0.96, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>Cancel</motion.button>
+                  <motion.button type="button" className="rounded-md px-3 py-1.5 text-sm border border-border" onClick={() => { onAppendPreset(dialogPreset); toast.success(`Appended preset: ${dialogPreset}`); setLoadedPreset(dialogPreset); setDialogPreset(""); }} whileHover={{ scale: 1.06, y: -1 }} whileTap={{ scale: 0.96, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>Append</motion.button>
+                  <motion.button type="button" className="rounded-md px-3 py-1.5 text-sm bg-foreground text-background" onClick={() => { onReplacePreset(dialogPreset); toast.success(`Replaced with preset: ${dialogPreset}`); setLoadedPreset(dialogPreset); setDialogPreset(""); }} whileHover={{ scale: 1.06, y: -1 }} whileTap={{ scale: 0.96, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>Replace</motion.button>
                 </div>
               </motion.div>
             </div>

@@ -22,10 +22,10 @@ export default function LiveTester({ regex, sample, setSample }) {
   }, [re, sample]);
 
   return (
-    <section className="rounded-lg border border-black/10 dark:border-white/15 bg-white/60 dark:bg-white/5 backdrop-blur p-4 flex flex-col gap-3">
+    <section className="rounded-lg border border-border bg-card/60 backdrop-blur p-4 flex flex-col gap-3">
       <h2 className="font-medium">Live tester</h2>
       <textarea
-        className="min-h-[120px] rounded-md border border-black/10 dark:border-white/15 bg-transparent px-3 py-2 text-sm"
+        className="min-h-[120px] rounded-md border border-border bg-transparent px-3 py-2 text-sm"
         value={sample}
         onChange={(e) => setSample(e.target.value)}
       />
