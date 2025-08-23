@@ -147,7 +147,7 @@ export default function RegexBuilderApp() {
       const rect = c?.rect?.current || c?.rect;
       if (!rect) return false;
       // Keep container surfaces always available
-      if (typeof id === "string" && (id === "canvas-container" || id.startsWith("group-container:"))) {
+      if (typeof id === "string" && (id === "canvas-container" || id.startsWith("group-container:") || id === "palette-area")) {
         return true;
       }
       // Apply trash proximity threshold
@@ -277,6 +277,11 @@ export default function RegexBuilderApp() {
     const activeData = active.data?.current;
     const overData = over.data?.current;
 
+    // Dropped over palette: cancel insertion for palette items
+    if (activeData?.type === "palette-item" && over.id === "palette-area") {
+      return;
+    }
+
     // Deleting by dropping into trash
     if (activeData?.type === "canvas-item" && over.id === "trash") {
       const sourceContainer = activeData.containerId || "root";
@@ -395,6 +400,7 @@ export default function RegexBuilderApp() {
           onDragOver={(event) => {
             const { active, over } = event;
             if (!active || !over) { setHoverTarget(null); return; }
+            if (over.id === "palette-area") { setHoverTarget(null); return; }
             const activeData = active.data?.current;
             const overData = over.data?.current;
             let targetContainer = "root";
@@ -468,7 +474,7 @@ export default function RegexBuilderApp() {
                 </button>
               ) : (
                 (() => {
-                  const b = blocks.find((x) => x.id === activeDrag.id);
+                  const b = findBlockById(blocks, activeDrag.id);
                   if (!b) return null;
                   return (
                     <span

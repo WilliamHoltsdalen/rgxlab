@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useMemo } from "react";
-import { useDraggable } from "@dnd-kit/core";
+import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { Presets } from "@/lib/regex/presets";
 import { buildRegex } from "@/lib/regex/builder";
 import { Blocks as B, Q } from "@/lib/regex/blocks";
@@ -15,7 +15,7 @@ const PALETTE_ITEMS = [
   { id: "word", label: "Word \\w", data: () => [B.word()] },
   { id: "space", label: "Space \\s", data: () => [B.whitespace()] },
   { id: "any", label: "Any .", data: () => [B.any()] },
-  { id: "group", label: "Group (...) ", data: () => [B.group([B.literal("item")])] },
+  { id: "group", label: "Group (...) ", data: () => [B.group()] },
   { id: "start", label: "Start ^", data: () => [B.start()] },
   { id: "end", label: "End $", data: () => [B.end()] },
   { id: "oneOrMore", label: "Quant +", data: () => [B.withQuant(B.word(), Q.oneOrMore())] },
@@ -63,6 +63,7 @@ export default function Palette({ onReplacePreset, onAppendPreset, language, cur
   const containerRef = useRef(null);
   const [loadedPreset, setLoadedPreset] = useState("");
   const [dialogPreset, setDialogPreset] = useState("");
+  const { setNodeRef: setPaletteDropRef } = useDroppable({ id: "palette-area" });
   const activePreset = useMemo(() => {
     try {
       const body = String(currentRegex?.body ?? "");
@@ -81,7 +82,7 @@ export default function Palette({ onReplacePreset, onAppendPreset, language, cur
   }, [currentRegex?.body, currentRegex?.flags, language]);
 
   return (
-    <aside className="rounded-lg border border-border bg-card/60 backdrop-blur p-4 flex flex-col gap-4">
+    <aside ref={setPaletteDropRef} className="rounded-lg border border-border bg-card/60 backdrop-blur p-4 flex flex-col gap-4">
       <h2 className="font-medium">Palette</h2>
       <div ref={containerRef} className="grid grid-cols-2 gap-2">
         {PALETTE_ITEMS.map((item, idx) => (
