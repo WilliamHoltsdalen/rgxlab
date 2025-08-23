@@ -46,14 +46,16 @@ export const Presets = {
     const hostname = B.choice([
       [B.literal("localhost")],
       [
-        B.withQuant(
-          B.group([
-            B.withQuant(B.charset(["A-Za-z0-9\\-"]), Q.oneOrMore()),
-            B.literal("."),
-          ]),
-          Q.oneOrMore(),
-        ),
-        B.withQuant(B.charset(["A-Za-z"]), Q.between(2, 24)),
+        B.group([
+          B.withQuant(
+            B.group([
+              B.withQuant(B.charset(["A-Za-z0-9\\-"]), Q.oneOrMore()),
+              B.literal("."),
+            ]),
+            Q.oneOrMore(),
+          ),
+          B.withQuant(B.charset(["A-Za-z"]), Q.between(2, 24)),
+        ]),
       ],
     ]);
     const port = B.withQuant(

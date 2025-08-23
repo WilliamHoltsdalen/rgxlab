@@ -193,37 +193,94 @@ export default function RegexBuilderApp() {
   // ----- Nested containers helpers -----
   function getContainerChildren(tree, containerId) {
     if (!containerId || containerId === "root") return tree;
-    if (!containerId.startsWith("group:")) return tree;
-    const targetId = containerId.slice("group:".length);
-    function walk(list) {
-      for (const b of list) {
-        if (b.kind === "group" && b.id === targetId) return b.children || [];
-        if (b.kind === "group") {
-          const found = walk(b.children || []);
-          if (found) return found;
+    if (containerId.startsWith("group:")) {
+      const targetId = containerId.slice("group:".length);
+      function walk(list) {
+        for (const b of list) {
+          if (b.kind === "group" && b.id === targetId) return b.children || [];
+          if (b.kind === "group") {
+            const found = walk(b.children || []);
+            if (found) return found;
+          }
+          if (b.kind === "choice") {
+            for (const opt of b.options || []) {
+              const found = walk(opt || []);
+              if (found) return found;
+            }
+          }
         }
+        return null;
       }
-      return null;
+      return walk(tree) ?? [];
     }
-    return walk(tree) ?? [];
+    if (containerId.startsWith("choice:")) {
+      const [, choiceId, idxStr] = containerId.split(":");
+      const optIndex = Number(idxStr);
+      function walk(list) {
+        for (const b of list || []) {
+          if (b.kind === "choice" && b.id === choiceId) {
+            return (b.options?.[optIndex]) || [];
+          }
+          if (b.kind === "group") {
+            const res = walk(b.children || []);
+            if (res) return res;
+          }
+          if (b.kind === "choice") {
+            for (const opt of b.options || []) {
+              const res = walk(opt || []);
+              if (res) return res;
+            }
+          }
+        }
+        return null;
+      }
+      return walk(tree) ?? [];
+    }
+    return tree;
   }
 
   function setContainerChildren(tree, containerId, children) {
     if (!containerId || containerId === "root") return children;
-    if (!containerId.startsWith("group:")) return tree;
-    const targetId = containerId.slice("group:".length);
-    function mapList(list) {
-      return (list || []).map((b) => {
-        if (b.kind === "group" && b.id === targetId) {
-          return { ...b, children };
-        }
-        if (b.kind === "group") {
-          return { ...b, children: mapList(b.children || []) };
-        }
-        return b;
-      });
+    if (containerId.startsWith("group:")) {
+      const targetId = containerId.slice("group:".length);
+      function mapList(list) {
+        return (list || []).map((b) => {
+          if (b.kind === "group" && b.id === targetId) {
+            return { ...b, children };
+          }
+          if (b.kind === "group") {
+            return { ...b, children: mapList(b.children || []) };
+          }
+          if (b.kind === "choice") {
+            return { ...b, options: (b.options || []).map((opt) => mapList(opt || [])) };
+          }
+          return b;
+        });
+      }
+      return mapList(tree);
     }
-    return mapList(tree);
+    if (containerId.startsWith("choice:")) {
+      const [, choiceId, idxStr] = containerId.split(":");
+      const optIndex = Number(idxStr);
+      function mapList(list) {
+        return (list || []).map((b) => {
+          if (b.kind === "choice" && b.id === choiceId) {
+            const opts = (b.options || []).slice();
+            opts[optIndex] = children;
+            return { ...b, options: opts };
+          }
+          if (b.kind === "group") {
+            return { ...b, children: mapList(b.children || []) };
+          }
+          if (b.kind === "choice") {
+            return { ...b, options: (b.options || []).map((opt) => mapList(opt || [])) };
+          }
+          return b;
+        });
+      }
+      return mapList(tree);
+    }
+    return tree;
   }
 
   // ----- Safety helpers: prevent dropping a group inside itself or its descendants -----
@@ -296,6 +353,10 @@ export default function RegexBuilderApp() {
     let targetIndex = null;
     if (typeof over.id === "string" && over.id.startsWith("group-container:")) {
       targetContainer = `group:${over.id.slice("group-container:".length)}`;
+      targetIndex = getContainerChildren(blocks, targetContainer).length; // append
+    } else if (typeof over.id === "string" && over.id.startsWith("choice-container:")) {
+      const [, choiceId, optionIndex] = over.id.split(":");
+      targetContainer = `choice:${choiceId}:${optionIndex}`;
       targetIndex = getContainerChildren(blocks, targetContainer).length; // append
     } else if (overData?.containerId) {
       targetContainer = overData.containerId;

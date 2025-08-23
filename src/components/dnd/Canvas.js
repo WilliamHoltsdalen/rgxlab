@@ -77,6 +77,9 @@ function LeafChip({ block, containerId, setBlocks, isActive, onToggle, onMove, o
           if (b.kind === "group") {
             return { ...b, children: mapList(b.children || []) };
           }
+          if (b.kind === "choice") {
+            return { ...b, options: (b.options || []).map((opt) => mapList(opt || [])) };
+          }
           return b;
         });
       }
@@ -141,6 +144,9 @@ function LeafChip({ block, containerId, setBlocks, isActive, onToggle, onMove, o
                 if (b.kind === "group") {
                   return { ...b, children: updateValue(b.children || []) };
                 }
+                if (b.kind === "choice") {
+                  return { ...b, options: (b.options || []).map((opt) => updateValue(opt || [])) };
+                }
                 return b;
               });
             }
@@ -174,6 +180,9 @@ function LeafChip({ block, containerId, setBlocks, isActive, onToggle, onMove, o
                   if (b.kind === "group") {
                     return { ...b, children: updateSets(b.children || []) };
                   }
+                  if (b.kind === "choice") {
+                    return { ...b, options: (b.options || []).map((opt) => updateSets(opt || [])) };
+                  }
                   return b;
                 });
               }
@@ -192,45 +201,33 @@ function LeafChip({ block, containerId, setBlocks, isActive, onToggle, onMove, o
             <span className="text-xs opacity-70">(?:</span>
             <div className="flex flex-wrap gap-1">
               {Array.isArray(block.options) && block.options.length > 0 ? (
-                block.options.map((option, optionIndex) => (
-                  <div key={optionIndex} className="inline-flex items-center gap-1">
-                    <input
-                      aria-label={`choice option ${optionIndex + 1}`}
-                      className="inline-block align-middle rounded-sm border border-black/20 dark:border-white/20 bg-white text-slate-900 px-1 py-0.5 text-xs"
-                      value={Array.isArray(option) ? option.map(o => o.kind === "literal" ? o.value : o.kind).join("") : ""}
-                      placeholder="option"
-                      style={{ width: "60px", minWidth: "40px", maxWidth: "80px" }}
-                      onPointerDown={(e) => { e.stopPropagation(); }}
-                      onMouseDown={(e) => { e.stopPropagation(); }}
-                      onClick={(e) => { e.stopPropagation(); }}
-                      onChange={(e) => {
-                        const nextVal = e.target.value;
-                        if (typeof setBlocks === "function") {
-                          setBlocks((prev) => {
-                            function updateChoiceOptions(list) {
-                              return (list || []).map((b) => {
-                                if (b.id === block.id && b.kind === "choice") {
-                                  const newOptions = [...(b.options || [])];
-                                  newOptions[optionIndex] = [B.literal(nextVal)];
-                                  return { ...b, options: newOptions };
-                                }
-                                if (b.kind === "group") {
-                                  return { ...b, children: updateChoiceOptions(b.children || []) };
-                                }
-                                return b;
-                              });
-                            }
-                            return updateChoiceOptions(prev);
-                          });
-                        }
-                      }}
-                    />
-                    {optionIndex < (block.options?.length || 0) - 1 && (
-                      <span className="text-xs opacity-70">|</span>
-                    )}
+                block.options.map((option, optionIndex) => {
+                  const optionContainerId = `choice:${block.id}:${optionIndex}`;
 
-                  </div>
-                ))
+                  const optionBlocks = Array.isArray(option) ? option.filter(Boolean) : [];
+                  const optionLiteral = optionBlocks.length === 1 && optionBlocks[0].kind === "literal" ? optionBlocks[0].value : null;
+
+                  return (
+                    <div key={optionIndex} className="inline-flex items-center gap-1">
+                      <ChoiceOptionContainer
+                        droppableId={`choice-container:${block.id}:${optionIndex}`}
+                        containerId={optionContainerId}
+                        blocks={optionBlocks}
+                        setBlocks={setBlocks}
+                        onToggle={onToggle}
+                        onMove={onMove}
+                        onRemove={onRemove}
+                        canToggle={canToggle}
+                        setQuantTarget={setQuantTarget}
+                        canHaveQuantifier={canHaveQuantifier}
+                        onHoverBlock={onHoverBlock}
+                      />
+                      {optionIndex < (block.options?.length || 0) - 1 && (
+                        <span className="text-xs opacity-70">|</span>
+                      )}
+                    </div>
+                  );
+                })
               ) : (
                 <input
                   aria-label="choice option 1"
@@ -247,7 +244,7 @@ function LeafChip({ block, containerId, setBlocks, isActive, onToggle, onMove, o
                         function updateChoiceOptions(list) {
                           return (list || []).map((b) => {
                             if (b.id === block.id && b.kind === "choice") {
-                              return { ...b, options: [[B.literal(nextVal)]] };
+                              return { ...b, options: nextVal === "" ? [[]] : [[B.literal(nextVal)]] };
                             }
                             if (b.kind === "group") {
                               return { ...b, children: updateChoiceOptions(b.children || []) };
@@ -465,6 +462,48 @@ function GroupChip({ block, parentContainerId, setBlocks, activeChipId, onToggle
   );
 }
 
+// Choice option container that can hold blocks (used when an option is not a simple literal)
+function ChoiceOptionContainer({
+  droppableId,
+  containerId,
+  blocks,
+  setBlocks,
+  onToggle,
+  onMove,
+  onRemove,
+  canToggle,
+  setQuantTarget,
+  canHaveQuantifier,
+  onHoverBlock,
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: droppableId });
+  const items = Array.isArray(blocks) ? blocks : [];
+
+
+  return (
+    <SortableContext items={items.map((c) => c.id)} strategy={horizontalListSortingStrategy}>
+      <div
+        ref={setNodeRef}
+        className={`min-h-[28px] rounded-md px-1 py-0.5 border ${isOver ? "border-blue-400" : "border-black/10 dark:border-white/15"} bg-white/40 dark:bg-white/5 flex flex-wrap gap-1`}
+      >
+        {items.length === 0 ? (
+          <span className="text-[11px] opacity-60">Drop blocks…</span>
+        ) : (
+          items.map((child) => (
+            <span key={child.id} className="inline-flex">
+              {child.kind === "group" ? (
+                <GroupChip block={child} parentContainerId={containerId} setBlocks={setBlocks} activeChipId={null} onToggle={onToggle} onMove={onMove} onRemove={onRemove} canToggle={canToggle} setQuantTarget={setQuantTarget} canHaveQuantifier={canHaveQuantifier} onHoverBlock={onHoverBlock} />
+              ) : (
+                <LeafChip block={child} containerId={containerId} setBlocks={setBlocks} isActive={false} onToggle={onToggle} onMove={onMove} onRemove={onRemove} canToggle={canToggle} setQuantTarget={setQuantTarget} canHaveQuantifier={canHaveQuantifier} onHoverBlock={onHoverBlock} />
+              )}
+            </span>
+          ))
+        )}
+      </div>
+    </SortableContext>
+  );
+}
+
 export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAddBlocks, onClear, canToggleOverlay = false, onHoverBlock }) {
   const listRef = useRef(null);
   const [isOverContainer, setIsOverContainer] = useState(false);
@@ -508,37 +547,96 @@ export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAdd
   // Helpers for local move/remove actions without dragging (used by mobile overlay)
   function getChildren(tree, containerId) {
     if (!containerId || containerId === "root") return tree;
-    if (!containerId.startsWith("group:")) return tree;
-    const targetId = containerId.slice("group:".length);
-    function walk(list) {
-      for (const b of list) {
-        if (b.kind === "group" && b.id === targetId) return b.children || [];
-        if (b.kind === "group") {
-          const found = walk(b.children || []);
-          if (found) return found;
+    // group container
+    if (containerId.startsWith("group:")) {
+      const targetId = containerId.slice("group:".length);
+      function walk(list) {
+        for (const b of list) {
+          if (b.kind === "group" && b.id === targetId) return b.children || [];
+          if (b.kind === "group") {
+            const found = walk(b.children || []);
+            if (found) return found;
+          }
+          if (b.kind === "choice") {
+            for (const opt of b.options || []) {
+              const found = walk(opt || []);
+              if (found) return found;
+            }
+          }
         }
+        return null;
       }
-      return null;
+      return walk(tree) ?? [];
     }
-    return walk(tree) ?? [];
+    // choice container: choice:<id>:<index>
+    if (containerId.startsWith("choice:")) {
+      const [, choiceId, idxStr] = containerId.split(":");
+      const optIndex = Number(idxStr);
+      function walk(list) {
+        for (const b of list || []) {
+          if (b.kind === "choice" && b.id === choiceId) {
+            return (b.options?.[optIndex]) || [];
+          }
+          if (b.kind === "group") {
+            const res = walk(b.children || []);
+            if (res) return res;
+          }
+          if (b.kind === "choice") {
+            for (const opt of b.options || []) {
+              const res = walk(opt || []);
+              if (res) return res;
+            }
+          }
+        }
+        return null;
+      }
+      return walk(tree) ?? [];
+    }
+    return tree;
   }
 
   function setChildren(tree, containerId, children) {
     if (!containerId || containerId === "root") return children;
-    if (!containerId.startsWith("group:")) return tree;
-    const targetId = containerId.slice("group:".length);
-    function mapList(list) {
-      return (list || []).map((b) => {
-        if (b.kind === "group" && b.id === targetId) {
-          return { ...b, children };
-        }
-        if (b.kind === "group") {
-          return { ...b, children: mapList(b.children || []) };
-        }
-        return b;
-      });
+    if (containerId.startsWith("group:")) {
+      const targetId = containerId.slice("group:".length);
+      function mapList(list) {
+        return (list || []).map((b) => {
+          if (b.kind === "group" && b.id === targetId) {
+            return { ...b, children };
+          }
+          if (b.kind === "group") {
+            return { ...b, children: mapList(b.children || []) };
+          }
+          if (b.kind === "choice") {
+            return { ...b, options: (b.options || []).map((opt) => mapList(opt || [])) };
+          }
+          return b;
+        });
+      }
+      return mapList(tree);
     }
-    return mapList(tree);
+    if (containerId.startsWith("choice:")) {
+      const [, choiceId, idxStr] = containerId.split(":");
+      const optIndex = Number(idxStr);
+      function mapList(list) {
+        return (list || []).map((b) => {
+          if (b.kind === "choice" && b.id === choiceId) {
+            const opts = (b.options || []).slice();
+            opts[optIndex] = children;
+            return { ...b, options: opts };
+          }
+          if (b.kind === "group") {
+            return { ...b, children: mapList(b.children || []) };
+          }
+          if (b.kind === "choice") {
+            return { ...b, options: (b.options || []).map((opt) => mapList(opt || [])) };
+          }
+          return b;
+        });
+      }
+      return mapList(tree);
+    }
+    return tree;
   }
 
   // Find a group's parent container id and the group's index within it
@@ -757,49 +855,48 @@ export default function Canvas({ blocks, hoverTarget, dragRect, setBlocks, onAdd
                 exit={{ y: 8, opacity: 0, scale: 0.98 }}
                 transition={{ type: "spring", stiffness: 300, damping: 30 }}
               >
+                <h3 id="quant-dialog-title" className="text-base font-medium">
+                  {quantTarget.type === "choice-settings" ? "Choice Settings" : "Edit quantifier"}
+                </h3>
+                
                 {quantTarget.type === "choice-settings" ? (
-                  <>
-                    <h3 id="quant-dialog-title" className="text-base font-medium">Choice Settings</h3>
-                    <ChoiceSettingsForm
-                      block={quantTarget.block}
-                      onApply={(updatedBlock) => {
-                        setBlocks((prev) => {
-                          function updateChoiceBlock(list) {
-                            return (list || []).map((b) => {
-                              if (b.id === quantTarget.block.id) return updatedBlock;
-                              if (b.kind === "group") return { ...b, children: updateChoiceBlock(b.children || []) };
-                              return b;
-                            });
-                          }
-                          return updateChoiceBlock(prev);
-                        });
-                        setQuantTarget(null);
-                      }}
-                      onCancel={() => setQuantTarget(null)}
-                    />
-                  </>
+                  <ChoiceSettingsForm
+                    block={quantTarget.block}
+                    onApply={(updatedBlock) => {
+                      setBlocks((prev) => {
+                        function updateChoiceBlock(list) {
+                          return (list || []).map((b) => {
+                            if (b.id === quantTarget.block.id) return updatedBlock;
+                            if (b.kind === "group") return { ...b, children: updateChoiceBlock(b.children || []) };
+                            return b;
+                          });
+                        }
+                        return updateChoiceBlock(prev);
+                      });
+                      setQuantTarget(null);
+                    }}
+                    onCancel={() => setQuantTarget(null)}
+                  />
                 ) : (
-                  <>
-                    <h3 id="quant-dialog-title" className="text-base font-medium">Edit quantifier</h3>
-                    <QuantForm
-                      initial={quantTarget.quant}
-                      onApply={(q) => {
-                        // update by id
-                        setBlocks((prev) => {
-                          function mapList(list) {
-                            return (list || []).map((b) => {
-                              if (b.id === quantTarget.id) return { ...b, quant: q };
-                              if (b.kind === "group") return { ...b, children: mapList(b.children || []) };
-                              return b;
-                            });
-                          }
-                          return mapList(prev);
-                        });
-                        setQuantTarget(null);
-                      }}
-                      onCancel={() => setQuantTarget(null)}
-                    />
-                  </>
+                  <QuantForm
+                    initial={quantTarget.quant}
+                    onApply={(q) => {
+                      // update by id
+                      setBlocks((prev) => {
+                        function mapList(list) {
+                          return (list || []).map((b) => {
+                            if (b.id === quantTarget.id) return { ...b, quant: q };
+                            if (b.kind === "group") return { ...b, children: mapList(b.children || []) };
+                            if (b.kind === "choice") return { ...b, options: (b.options || []).map((opt) => mapList(opt || [])) };
+                            return b;
+                          });
+                        }
+                        return mapList(prev);
+                      });
+                      setQuantTarget(null);
+                    }}
+                    onCancel={() => setQuantTarget(null)}
+                  />
                 )}
               </motion.div>
             </div>
@@ -864,17 +961,22 @@ function QuantForm({ initial, onApply, onCancel }) {
 function ChoiceSettingsForm({ block, onApply, onCancel }) {
   const [options, setOptions] = useState(() => {
     if (Array.isArray(block.options) && block.options.length > 0) {
-      return block.options.map(option => 
-        Array.isArray(option) && option.length > 0 && option[0].kind === "literal" 
-          ? option[0].value 
-          : ""
-      );
+      return block.options.map(option => {
+        if (Array.isArray(option) && option.length > 0) {
+          if (option[0].kind === "literal") {
+            return { value: option[0].value, blocks: option };
+          } else {
+            return { value: "", blocks: option };
+          }
+        }
+        return { value: "", blocks: [] };
+      });
     }
-    return [""];
+    return [{ value: "", blocks: [] }];
   });
 
   const addOption = () => {
-    setOptions([...options, ""]);
+    setOptions([...options, { value: "", blocks: [] }]);
   };
 
   const removeOption = (index) => {
@@ -885,20 +987,42 @@ function ChoiceSettingsForm({ block, onApply, onCancel }) {
 
   const updateOption = (index, value) => {
     const newOptions = [...options];
-    newOptions[index] = value;
+    const option = newOptions[index];
+    
+    if (option.blocks.length === 0) {
+      // Empty option - update the value
+      newOptions[index] = { ...option, value };
+    } else if (option.blocks.length === 1 && option.blocks[0].kind === "literal") {
+      // Single literal block - update the block value
+      const updatedBlocks = [{ ...option.blocks[0], value }];
+      newOptions[index] = { ...option, blocks: updatedBlocks };
+    }
+    
     setOptions(newOptions);
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    const validOptions = options.filter(opt => opt.trim() !== "");
+    const validOptions = options.filter(opt => {
+      // Keep all options - empty ones can be filled later
+      return true;
+    });
+    
     if (validOptions.length === 0) {
-      validOptions.push("");
+      validOptions.push({ type: "literal", value: "", blocks: [] });
     }
     
     const updatedBlock = {
       ...block,
-      options: validOptions.map(opt => [B.literal(opt)])
+      options: validOptions.map(opt => {
+        if (opt.blocks.length === 0) {
+          // Empty option - create literal if there's text, otherwise empty array
+          return opt.value.trim() !== "" ? [B.literal(opt.value)] : [];
+        } else {
+          // Has blocks - return them as-is
+          return opt.blocks;
+        }
+      })
     };
     
     onApply(updatedBlock);
@@ -932,13 +1056,29 @@ function ChoiceSettingsForm({ block, onApply, onCancel }) {
         <label className="block text-sm opacity-70">Options</label>
         {options.map((option, index) => (
           <div key={index} className="flex items-center gap-2">
-            <input
-              type="text"
-              value={option}
-              onChange={(e) => updateOption(index, e.target.value)}
-              placeholder={`Option ${index + 1}`}
-              className="flex-1 rounded-md border border-border px-2 py-1 text-sm bg-background"
-            />
+            <div className="flex-1">
+              {option.blocks.length === 0 ? (
+                <input
+                  type="text"
+                  value={option.value}
+                  onChange={(e) => updateOption(index, e.target.value)}
+                  placeholder={`Option ${index + 1}`}
+                  className="w-full rounded-md border border-border px-2 py-1 text-sm bg-background"
+                />
+              ) : option.blocks.length === 1 && option.blocks[0].kind === "literal" ? (
+                <input
+                  type="text"
+                  value={option.blocks[0].value}
+                  onChange={(e) => updateOption(index, e.target.value)}
+                  placeholder={`Option ${index + 1}`}
+                  className="w-full rounded-md border border-border px-2 py-1 text-sm bg-background"
+                />
+              ) : (
+                <div className="text-xs text-muted-foreground py-2">
+                  Contains {option.blocks.length} block{option.blocks.length !== 1 ? 's' : ''}
+                </div>
+              )}
+            </div>
             {options.length > 1 && (
               <button
                 type="button"
