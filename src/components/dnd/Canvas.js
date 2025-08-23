@@ -5,6 +5,7 @@ import { useDroppable, useDndMonitor } from "@dnd-kit/core";
 import { useSortable, SortableContext, horizontalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Blocks as B, Q } from "@/lib/regex/blocks";
+import { quantToString } from "@/lib/regex/builder";
 import { Trash2, ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
@@ -57,15 +58,6 @@ function LeafChip({ block, containerId, setBlocks, isActive, onToggle, onMove, o
     return clamped;
   }, [block.sets]);
   const minWidthClass = isActive ? " min-w-[112px]" : "";
-  function quantToString(q) {
-    if (!q) return "";
-    if (q.min === 0 && q.max === null) return q.lazy ? "*?" : "*";
-    if (q.min === 1 && q.max === null) return q.lazy ? "+?" : "+";
-    if (q.min === 0 && q.max === 1) return q.lazy ? "??" : "?";
-    if (q.min === q.max) return `{${q.min}}${q.lazy ? "?" : ""}`;
-    if (q.max == null) return `{${q.min},}${q.lazy ? "?" : ""}`;
-    return `{${q.min},${q.max}}${q.lazy ? "?" : ""}`;
-  }
   function updateQuant(nextQuant) {
     if (typeof setBlocks !== "function") return;
     setBlocks((prev) => {
@@ -334,15 +326,6 @@ function GroupChip({ block, parentContainerId, setBlocks, activeChipId, onToggle
   const children = Array.isArray(block.children) ? block.children : [];
   const isActive = activeChipId === block.id;
   const minWidthClass = isActive ? " min-w-[112px]" : "";
-  function quantToString(q) {
-    if (!q) return "";
-    if (q.min === 0 && q.max === null) return q.lazy ? "*?" : "*";
-    if (q.min === 1 && q.max === null) return q.lazy ? "+?" : "+";
-    if (q.min === 0 && q.max === 1) return q.lazy ? "??" : "?";
-    if (q.min === q.max) return `{${q.min}}${q.lazy ? "?" : ""}`;
-    if (q.max == null) return `{${q.min},}${q.lazy ? "?" : ""}`;
-    return `{${q.min},${q.max}}${q.lazy ? "?" : ""}`;
-  }
   function updateQuant(nextQuant) {
     if (typeof setBlocks !== "function") return;
     setBlocks((prev) => {
