@@ -33,25 +33,48 @@ export function buildRegex(language, blocks, options = {}) {
         
         const content = childrenResults.join("");
         const closeParen = ")";
-        result = openPart + content + closeParen;
+        result = openPart + content + closeParen + quantToString(block.quant);
         break;
       }
       case "choice": {
         const openParen = "(?:";
         const optionResults = [];
-        const optionStart = absoluteStart + openParen.length;
+        let optionStart = absoluteStart + openParen.length;
         
         for (let i = 0; i < (block.options ?? []).length; i++) {
           const option = block.options[i] ?? [];
-          const optionContent = option.map(child => processBlock(child, optionStart)).join("");
+          
+          let optionContent;
+          if (option.length === 1) {
+            // Single block - process directly
+            optionContent = processBlock(option[0], optionStart);
+          } else if (option.length > 1) {
+            // Multiple blocks - convert to group for proper highlighting
+            const groupBlock = { 
+              id: `choice-group-${i}`, 
+              kind: "group", 
+              children: option, 
+              quant: null 
+            };
+            optionContent = processBlock(groupBlock, optionStart);
+          } else {
+            // Empty option - skip
+            optionContent = "";
+          }
+          
           optionResults.push(optionContent);
-          // Do not increment optionStart; all options start at the same position
-          // The "|" separator does not affect option positions
+          
+          // Update position for next option (this is needed for highlighting)
+          optionStart += optionContent.length;
+          if (i < (block.options?.length ?? 0) - 1) {
+            optionStart += 1; // Account for the "|" separator
+          }
         }
         
         const opts = optionResults.join("|");
         const closeParen = ")";
-        result = openParen + opts + closeParen;
+        // IMPORTANT: include quantifier for choice blocks
+        result = openParen + opts + closeParen + quantToString(block.quant);
         break;
       }
       default: {

@@ -2,12 +2,38 @@
 
 Thanks for your interest in contributing!
 
-## Getting started
-- Fork the repo and create a branch from `main`.
-- Run the app locally:
-  - `pnpm i` or `npm i`
-  - `npm run dev`
-- Follow our code style and accessibility rules.
+## Getting Started
+
+### Prerequisites
+- Node.js 18+ 
+- npm, yarn, pnpm, or bun
+
+### Installation
+
+1. Clone the repository
+```bash
+git clone https://github.com/WilliamHoltsdalen/rgxlab.git
+cd rgxlab
+```
+
+2. Install dependencies
+```bash
+npm install
+```
+
+3. Run the development server
+```bash
+npm run dev
+```
+
+4. Open [http://localhost:3000](http://localhost:3000) in your browser
+
+### Available Scripts
+
+- `npm run dev` - Start development server with Turbopack
+- `npm run build` - Build for production
+- `npm run start` - Start production server
+- `npm run lint` - Run ESLint
 
 ## Pull requests
 - Keep PRs focused and small when possible.

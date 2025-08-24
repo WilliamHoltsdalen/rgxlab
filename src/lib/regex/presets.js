@@ -85,16 +85,19 @@ export const Presets = {
     ];
   },
   ipv4() {
-    // ^(25[0-5]|2[0-4]\d|1\d\d|\d\d|\d)(\.(25[0-5]|2[0-4]\d|1\d\d|\d\d|\d)){3}$
-    const octet = B.choice([
+    const createOctet = () => B.choice([
       [B.literal("25"), B.charset(["0-5"])],
       [B.literal("2"), B.charset(["0-4"]), B.digit()],
-      [B.literal("1"), B.digit(), B.digit()],
-      [B.digit(), B.digit()],
-      [B.digit()],
+      [
+        B.withQuant(B.literal("1"), Q.optional()),
+        B.withQuant(B.digit(), Q.optional()),
+        B.digit(),
+      ],
     ]);
-    const dotOctet = B.group([B.literal("."), octet]);
-    return [B.start(), octet, B.withQuant(dotOctet, Q.exactly(3)), B.end()];
+
+    const first = createOctet();
+    const dotOctet = B.group([B.literal("."), createOctet()]);
+    return [B.start(), first, B.withQuant(dotOctet, Q.exactly(3)), B.end()];
   },
   dateISO() {
     // ^\d{4}-\d{2}-\d{2}$

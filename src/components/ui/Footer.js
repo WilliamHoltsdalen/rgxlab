@@ -3,6 +3,8 @@
 import Link from "next/link";
 import Image from "next/image";
 import { motion } from "framer-motion";
+import { useTheme } from "next-themes";
+import { useEffect, useState } from "react";
 
 const container = {
   hidden: { opacity: 0, y: 10 },
@@ -16,7 +18,13 @@ const container = {
 const item = { hidden: { opacity: 0, y: 6 }, visible: { opacity: 1, y: 0 } };
 
 export default function Footer() {
+  const { theme, resolvedTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
   const year = new Date().getFullYear();
+
+  useEffect(() => setMounted(true), []);
+
+  const isDark = (resolvedTheme ?? theme) === "dark";
 
   return (
     <footer className="mt-20 border-t border-border bg-card/40 backdrop-blur">
@@ -29,8 +37,10 @@ export default function Footer() {
         <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 md:grid-cols-3">
           <motion.div className="space-y-3" variants={item}>
             <Link href="/" className="flex items-center gap-2" aria-label="RGX Lab home">
-              <Image src="/logo_light.svg" alt="RGX Lab" width={125} height={40} className="dark:hidden" />
-              <Image src="/logo_dark.svg" alt="RGX Lab" width={125} height={40} className="hidden dark:block" />
+              {(() => {
+                const logoSrc = mounted ? (isDark ? "/logo_dark.svg" : "/logo_light.svg") : "/logo_light.svg";
+                return <Image src={logoSrc} alt="RGX Lab" width={125} height={40} />;
+              })()}
             </Link>
             <p className="text-sm text-foreground/70">
               Build, test, and learn regular expressions visually.

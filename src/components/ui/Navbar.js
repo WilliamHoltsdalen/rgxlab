@@ -42,17 +42,33 @@ export default function Navbar() {
             </Link>
           </motion.div>
 
-          <motion.nav className="hidden gap-2 sm:flex" variants={navVariants}>
-            {[
-              { href: "/#docs", label: "Docs" },
-              { href: "/#presets", label: "Presets" },
-            ].map((it) => (
-              <motion.div key={it.href} variants={itemVariants} whileHover={{ scale: 1.05, y: -2 }} whileTap={{ scale: 0.95 }} transition={{ type: "spring", stiffness: 400 }}>
-                <Link href={it.href} className="rounded-lg px-3 py-1.5 text-sm text-foreground/80 hover:bg-foreground/10 hover:text-foreground">
-                  {it.label}
-                </Link>
-              </motion.div>
-            ))}
+          <motion.nav className="hidden gap-2 sm:flex items-center" variants={navVariants}>
+            <motion.div variants={itemVariants} whileHover={{ scale: 1.05, y: -2 }} whileTap={{ scale: 0.95 }} transition={{ type: "spring", stiffness: 400 }}>
+              <a
+                href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions"
+                target="_blank"
+                rel="noopener"
+                className="inline-flex items-center rounded-lg px-3 py-1.5 text-sm text-foreground/80 hover:bg-foreground/10 hover:text-foreground"
+              >
+                MDN Docs
+              </a>
+            </motion.div>
+            <motion.div variants={itemVariants} whileHover={{ scale: 1.05, y: -2 }} whileTap={{ scale: 0.95 }} transition={{ type: "spring", stiffness: 400 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  const testerElement = document.querySelector('[data-testid="live-tester"]') || 
+                    document.querySelector('.live-tester') ||
+                    document.querySelector('section:last-child');
+                  if (testerElement) {
+                    testerElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }
+                }}
+                className="inline-flex items-center rounded-lg px-3 py-1.5 text-sm text-foreground/80 hover:bg-foreground/10 hover:text-foreground"
+              >
+                Live Tester
+              </button>
+            </motion.div>
           </motion.nav>
 
           <motion.div className="flex items-center gap-1" variants={navVariants}>
@@ -72,7 +88,7 @@ export default function Navbar() {
               </motion.button>
             )}
             <motion.a
-              href="https://github.com/"
+              href="https://github.com/WilliamHoltsdalen/rgxlab"
               target="_blank"
               rel="noopener"
               className="rounded-lg p-2 text-foreground/80 hover:bg-foreground/10 hover:text-foreground"
