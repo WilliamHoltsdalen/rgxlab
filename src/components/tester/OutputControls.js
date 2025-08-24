@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { motion } from "framer-motion";
@@ -20,6 +20,15 @@ export default function OutputControls({
   hoveredBlockId,
 }) {
   const [burstKey, setBurstKey] = useState(0);
+  const textareaRef = useRef(null);
+  
+  // Auto-resize textarea when content changes
+  useEffect(() => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = textareaRef.current.scrollHeight + 'px';
+    }
+  }, [regex.body, manualSource, hoveredBlockId]);
   
   // Function to render regex with highlighting
   const renderHighlightedRegex = () => {
@@ -73,12 +82,15 @@ export default function OutputControls({
             renderHighlightedRegex()
           ) : (
             <div className="w-full">
-              <div 
-                className="w-full bg-transparent text-sm font-mono break-all cursor-text select-all"
+              <textarea
+                ref={textareaRef}
+                value={manualSource || regex.body || ""}
+                onChange={(e) => setManualSource(e.target.value)}
+                className="w-full bg-transparent text-sm font-mono break-all cursor-text select-all border-none outline-none p-0 resize-none overflow-hidden"
                 onClick={(e) => e.target.select()}
-              >
-                {regex.body}
-              </div>
+                placeholder={placeholderSource || regex.source || ""}
+                rows={1}
+              />
             </div>
           )}
         </div>
